@@ -1,0 +1,234 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import type { RoomCategory } from '@/types/auction';
+import { calculateFeeSplit, ckbToUsd, formatCkb, formatUsd } from '@/utils/format';
+import { Icon } from '../Icon';
+
+const CATEGORIES: RoomCategory[] = ['Spore NFT', 'Node Pass', 'Collectibles', 'OTC Bundle'];
+
+export function CreateRoomWizard() {
+  const [step, setStep] = useState(1);
+  const [title, setTitle] = useState('CKB Genesis Ranger Spore #108');
+  const [category, setCategory] = useState<RoomCategory>('Spore NFT');
+  const [assetId, setAssetId] = useState('0x7c9a...spore_dob_108');
+  const [reserveCkb, setReserveCkb] = useState(10000);
+  const [minIncrementCkb, setMinIncrementCkb] = useState(250);
+  const [durationHours, setDurationHours] = useState(24);
+  const [communityHost, setCommunityHost] = useState('CKB Collectors Guild (Discord)');
+  const [featuredBoost, setFeaturedBoost] = useState(true);
+  const [launched, setLaunched] = useState(false);
+
+  const sellerBondCkb = Math.max(300, Math.round(reserveCkb * 0.05));
+  const estSplit = calculateFeeSplit(ckbToUsd(reserveCkb));
+
+  return (
+    <section className="section shell studio-section">
+      <div className="section-intro compact" data-reveal>
+        <div>
+          <span className="section-kicker">Seller Studio</span>
+          <h1>
+            Create a Fiber
+            <br />
+            <em>Auction Room.</em>
+          </h1>
+        </div>
+        <p>
+          Configure asset verification, reserve parameters, and optional featured discovery boost before locking a mock Seller Bond Hold Invoice.
+        </p>
+      </div>
+
+      <div className="wizard-layout">
+        <div className="wizard-card" data-reveal>
+          <div className="wizard-steps" role="tablist" aria-label="Room creation steps">
+            {[
+              { id: 1, label: '01 Asset' },
+              { id: 2, label: '02 Bidding' },
+              { id: 3, label: '03 Boost' },
+              { id: 4, label: '04 Bond' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`wizard-step-tab${step === item.id ? ' is-active' : step > item.id ? ' is-done' : ''}`}
+                onClick={() => setStep(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {launched ? (
+            <div className="wizard-launched-box">
+              <span className="room-verify-pill">
+                <Icon name="check" size={14} /> Seller Bond Hold Invoice Verified
+              </span>
+              <h2>Room Draft Ready for Fiber Coordinator</h2>
+              <p>
+                Your Seller Bond of <strong>{formatCkb(sellerBondCkb)}</strong> is locked in UI simulation mode. Share this room in Discord or Telegram to start receiving zero-gas bids.
+              </p>
+              <div className="wizard-nav-actions">
+                <Link className="button button-primary" href="/rooms">
+                  View Room Directory <Icon name="arrow-right" size={16} />
+                </Link>
+                <button
+                  type="button"
+                  className="button button-ghost"
+                  onClick={() => {
+                    setLaunched(false);
+                    setStep(1);
+                  }}
+                >
+                  Create Another Draft
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="wizard-form-body">
+              {step === 1 && (
+                <div className="wizard-fields">
+                  <label>
+                    <span>Auction Title</span>
+                    <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+                  </label>
+                  <label>
+                    <span>Asset Category</span>
+                    <select value={category} onChange={(e) => setCategory(e.target.value as RoomCategory)}>
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>CKB Spore ID or Collectible Proof Reference</span>
+                    <input type="text" value={assetId} onChange={(e) => setAssetId(e.target.value)} />
+                  </label>
+                </div>
+              )}
+
+              {step === 2 && (
+                <div className="wizard-fields">
+                  <label>
+                    <span>Reserve Price (CKB)</span>
+                    <input
+                      type="number"
+                      min={1000}
+                      step={500}
+                      value={reserveCkb}
+                      onChange={(e) => setReserveCkb(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    <span>Minimum Bid Increment (CKB)</span>
+                    <input
+                      type="number"
+                      min={50}
+                      step={50}
+                      value={minIncrementCkb}
+                      onChange={(e) => setMinIncrementCkb(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    <span>Auction Duration (Hours)</span>
+                    <select value={durationHours} onChange={(e) => setDurationHours(Number(e.target.value))}>
+                      <option value={6}>6 Hours (Flash Drop)</option>
+                      <option value={24}>24 Hours (Standard)</option>
+                      <option value={72}>72 Hours (Featured Lot)</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+
+              {step === 3 && (
+                <div className="wizard-fields">
+                  <label>
+                    <span>Community Host / Referral Group (20% Fee Split)</span>
+                    <input type="text" value={communityHost} onChange={(e) => setCommunityHost(e.target.value)} />
+                  </label>
+                  <label className="wizard-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={featuredBoost}
+                      onChange={(e) => setFeaturedBoost(e.target.checked)}
+                    />
+                    <div>
+                      <strong>Pin in Featured Discovery Feed ($10 flat add-on)</strong>
+                      <small>Pins this room at the top of the /rooms directory for maximum bidder liquidity.</small>
+                    </div>
+                  </label>
+                </div>
+              )}
+
+              {step === 4 && (
+                <div className="wizard-bond-confirm">
+                  <strong>Lock Seller Bond via Fiber Hold Invoice</strong>
+                  <p>
+                    Required Bond: <strong>{formatCkb(sellerBondCkb)}</strong> (5% of reserve, min 300 CKB). Automatically released upon CKB L1 settlement.
+                  </p>
+                  <div className="sheet-hash-box">
+                    fibt1{sellerBondCkb}u1pjsellerbondpreview000999888777666555444333222111
+                  </div>
+                </div>
+              )}
+
+              <div className="wizard-nav-actions">
+                {step > 1 && (
+                  <button type="button" className="button button-ghost" onClick={() => setStep((s) => s - 1)}>
+                    Previous
+                  </button>
+                )}
+                {step < 4 ? (
+                  <button type="button" className="button button-primary" onClick={() => setStep((s) => s + 1)}>
+                    Continue <Icon name="arrow-right" size={16} />
+                  </button>
+                ) : (
+                  <button type="button" className="button button-primary" onClick={() => setLaunched(true)}>
+                    Simulate Lock Bond & Publish <Icon name="lock" size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <aside className="wizard-preview-card" data-reveal>
+          <span className="section-kicker">Live Room Card Preview</span>
+          <div className="preview-badges">
+            <span className="room-status-pill status-live">Draft Room</span>
+            {featuredBoost && <span className="featured-pin-badge">Featured Pin ($10)</span>}
+          </div>
+          <h3>{title || 'Untitled Auction Room'}</h3>
+          <p className="preview-sub">
+            {category} · Proof <code>{assetId}</code>
+          </p>
+
+          <div className="preview-kv-list">
+            <div>
+              <small>Reserve Floor</small>
+              <strong>
+                {formatCkb(reserveCkb)} ({formatUsd(ckbToUsd(reserveCkb))})
+              </strong>
+            </div>
+            <div>
+              <small>Seller Bond (5%)</small>
+              <strong>{formatCkb(sellerBondCkb)}</strong>
+            </div>
+            <div>
+              <small>Host Attribution</small>
+              <strong>{communityHost} (20% Split)</strong>
+            </div>
+            <div>
+              <small>Projected Settlement Fee (at Reserve)</small>
+              <strong>
+                {formatUsd(estSplit.grossFeeUsd)} (Host: {formatUsd(estSplit.adminShareUsd)})
+              </strong>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}
