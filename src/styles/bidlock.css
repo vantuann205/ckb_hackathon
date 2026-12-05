@@ -1,0 +1,233 @@
+/* BidLock Protocol UI Layer — extends base editorial system */
+
+.brand-mark-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--teal);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brand:hover .brand-mark-wrap {
+  transform: scale(1.06) rotate(-4deg);
+}
+
+.banner-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.desktop-nav a.is-active,
+.mobile-nav a.is-active {
+  color: var(--teal);
+}
+
+.desktop-nav a.is-active::after {
+  transform: scaleX(1);
+}
+
+.wallet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 28%, transparent);
+}
+
+.mobile-contact {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Wallet Connect Modal */
+.wallet-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(12, 11, 16, 0.72);
+  backdrop-filter: blur(12px);
+}
+
+.wallet-modal-card {
+  width: min(560px, 100%);
+  padding: 32px;
+  border-radius: var(--radius);
+  background: var(--paper-light);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.28);
+  color: var(--ink);
+}
+
+.wallet-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.wallet-modal-head h2 {
+  margin-top: 8px;
+  font-family: var(--font-serif);
+  font-size: 1.85rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.wallet-close-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.wallet-modal-sub {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.wallet-connected-banner {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--teal) 12%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--teal) 35%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wallet-connected-banner small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.wallet-connected-banner strong {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.wallet-disconnect-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.wallet-option-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.wallet-option-item {
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+
+.wallet-option-item:hover,
+.wallet-option-item.is-selected {
+  border-color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 7%, var(--paper-light));
+  transform: translateY(-1px);
+}
+
+.wallet-option-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wallet-option-top strong {
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.wallet-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: color-mix(in srgb, var(--teal) 16%, transparent);
+  color: var(--teal);
+}
+
+.wallet-option-main p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.not-found-section {
+  min-height: 62vh;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+.not-found-card {
+  max-width: 560px;
+  padding: 46px 36px;
+  border-radius: var(--radius);
+  background: var(--paper-light);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.not-found-card h1 {
+  margin-top: 14px;
+  font-family: var(--font-serif);
+  font-size: clamp(2.1rem, 4vw, 3.2rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+
+.not-found-card p {
+  margin: 16px auto 28px;
+  color: var(--muted);
+}
+
+.not-found-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
