@@ -231,3 +231,352 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+
+/* Interactive Unit Economics Calculator */
+.economics-calculator {
+  margin-bottom: 36px;
+  padding: 32px;
+  border-radius: var(--radius);
+  background: var(--paper-light);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  display: grid;
+  grid-template-columns: minmax(280px, 1.15fr) minmax(260px, 1fr);
+  gap: 32px;
+  align-items: center;
+}
+
+.calc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.calc-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.calc-presets button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.calc-presets button.is-active {
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  border-color: var(--inverse-surface);
+}
+
+.calc-slider-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+
+.calc-slider-label span {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.calc-slider-label strong {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+.economics-calculator input[type='range'] {
+  width: 100%;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+
+.calc-range-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.calc-breakdown {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.calc-metric {
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.calc-metric.is-highlighted {
+  border-color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 10%, var(--paper-light));
+}
+
+.calc-metric small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.calc-metric strong {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 650;
+}
+
+/* PMF Highlight Card */
+.pmf-highlight-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  padding: 28px;
+  align-items: center;
+}
+
+.pmf-badge-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.pmf-stat-row {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--paper-light) 78%, transparent);
+  border: 1px solid var(--line);
+}
+
+.pmf-stat-row small {
+  display: block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.pmf-stat-row strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+/* Room Directory Page */
+.directory-section {
+  padding-top: 64px;
+}
+
+.directory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-pills button,
+.category-chip {
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  font-size: 0.84rem;
+  font-weight: 620;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.filter-pills button.is-active,
+.category-chip.is-active {
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  border-color: var(--inverse-surface);
+}
+
+.directory-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  min-width: 240px;
+}
+
+.search-input-wrap input {
+  border: 0;
+  background: transparent;
+  outline: none;
+  width: 100%;
+  font-size: 0.88rem;
+}
+
+.sort-select {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.category-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+
+.category-chip {
+  padding: 6px 13px;
+  font-size: 0.78rem;
+}
+
+.directory-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.directory-card {
+  padding: 26px;
+  border-radius: var(--radius);
+  background: var(--paper-light);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 12px 38px rgba(22, 21, 27, 0.06);
+}
+
+.directory-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.room-status-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.room-status-pill.status-live {
+  background: color-mix(in srgb, var(--teal) 18%, transparent);
+  color: var(--teal);
+}
+
+.room-status-pill.status-ending_soon {
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: var(--orange);
+}
+
+.room-status-pill.status-settled {
+  background: color-mix(in srgb, var(--violet) 16%, transparent);
+  color: var(--violet);
+}
+
+.featured-pin-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--yellow) 25%, transparent);
+  color: var(--ink);
+}
+
+.directory-card h2 {
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+}
+
+.directory-sub {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.directory-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.directory-metrics small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.directory-metrics strong {
+  display: block;
+  font-size: 1.04rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.directory-metrics span {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.directory-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.directory-enter-btn {
+  margin-top: auto;
+  width: 100%;
+  justify-content: center;
+}
+
+.empty-rooms-state {
+  text-align: center;
+  padding: 48px 24px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--line-strong);
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
