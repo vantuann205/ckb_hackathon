@@ -82,6 +82,13 @@ export function Header({ connectedAddress, onOpenWallet }: HeaderProps) {
     }
   };
 
+  const isRouteActive = (href: string) =>
+    href === '/rooms'
+      ? pathname.startsWith('/rooms')
+      : href === '/create' || href === '/dashboard'
+        ? pathname === href
+        : false;
+
   return (
     <header className={`site-header${menuOpen ? ' menu-open' : ''}`} data-header>
       <div className="header-inner shell">
@@ -96,11 +103,19 @@ export function Header({ connectedAddress, onOpenWallet }: HeaderProps) {
         </Link>
 
         <nav className="desktop-nav" aria-label="Primary navigation">
-          {navItems.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
-            </Link>
-          ))}
+          {navItems.map((item) => {
+            const active = isRouteActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={active ? 'is-active' : undefined}
+                aria-current={active ? 'page' : undefined}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="header-actions">
@@ -148,12 +163,21 @@ export function Header({ connectedAddress, onOpenWallet }: HeaderProps) {
 
       <nav className="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden={!menuOpen}>
         <div className="shell">
-          {navItems.map((item, index) => (
-            <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)}>
-              <span>0{index + 1}</span>
-              {item.label}
-            </Link>
-          ))}
+          {navItems.map((item, index) => {
+            const active = isRouteActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={active ? 'is-active' : undefined}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setMenuOpen(false)}
+              >
+                <span>0{index + 1}</span>
+                {item.label}
+              </Link>
+            );
+          })}
           <button
             type="button"
             className="mobile-contact"
