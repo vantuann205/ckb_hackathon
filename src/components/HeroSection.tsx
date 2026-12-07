@@ -7,13 +7,6 @@ export function HeroSection() {
   return (
     <section className="hero shell" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <div className="eyebrow-row">
-          <span className="eyebrow">
-            <i /> Fiber Network · CKB Settlement
-          </span>
-          <span className="hero-location">Real-Time Hold-Invoice Auction Rooms</span>
-        </div>
-
         <h1 id="hero-title">
           Instant auctions,
           <br />
