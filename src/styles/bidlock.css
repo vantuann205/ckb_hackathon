@@ -580,3 +580,445 @@
   gap: 14px;
   justify-items: center;
 }
+
+/* Live Room Detail Page */
+.room-detail-section {
+  padding-top: 56px;
+}
+
+.room-header-block {
+  margin-bottom: 32px;
+}
+
+.room-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.room-breadcrumbs a:hover {
+  color: var(--ink);
+}
+
+.room-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.room-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.room-verify-pill,
+.room-host-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.room-verify-pill {
+  background: color-mix(in srgb, var(--teal) 16%, transparent);
+  color: var(--teal);
+}
+
+.room-host-pill {
+  background: color-mix(in srgb, var(--violet) 14%, transparent);
+  color: var(--violet);
+}
+
+.room-header-main h1 {
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 3.8vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.room-header-sub {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.room-header-sub code {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+}
+
+.room-countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.room-countdown-pill.is-settled {
+  background: color-mix(in srgb, var(--violet) 22%, var(--paper-light));
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.room-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.05fr) minmax(300px, 0.95fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.room-detail-left {
+  display: grid;
+  gap: 24px;
+}
+
+.bid-console-card,
+.bid-stream-card,
+.settlement-inspector-card {
+  padding: 28px;
+  border-radius: var(--radius);
+  background: var(--paper-light);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.bid-console-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bid-price-readout {
+  margin-top: 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.bid-price-readout strong {
+  font-family: var(--font-serif);
+  font-size: 2.3rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.bid-price-readout span {
+  color: var(--muted);
+  font-size: 0.96rem;
+}
+
+.bid-gas-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--teal) 14%, transparent);
+  color: var(--teal);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.settled-notice-box {
+  margin-top: 20px;
+  padding: 18px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--violet) 10%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--violet) 32%, transparent);
+}
+
+.settled-notice-box strong {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.settled-notice-box p {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.bid-increment-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.increment-chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.increment-chip.is-selected {
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  border-color: var(--inverse-surface);
+}
+
+.bid-input-group {
+  margin-top: 18px;
+}
+
+.bid-input-group label {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.bid-input-wrap {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+
+.bid-input-wrap input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.bid-input-wrap span {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.bid-console-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.bid-submit-btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.hold-invoice-sheet {
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: var(--radius-sm);
+  background: #16151b;
+  color: #fffdf8;
+  border: 1px solid rgba(116, 226, 208, 0.25);
+}
+
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.86rem;
+}
+
+.sheet-head span {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--aqua);
+}
+
+.sheet-desc {
+  margin-top: 10px;
+  font-size: 0.84rem;
+  color: rgba(255, 253, 248, 0.78);
+}
+
+.sheet-desc code {
+  color: var(--aqua);
+  font-family: var(--font-mono);
+}
+
+.sheet-hash-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  word-break: break-all;
+  color: var(--aqua);
+}
+
+.sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.hold-invoice-sheet .button-primary {
+  background: var(--teal);
+  color: #0b1412;
+}
+
+.hold-invoice-sheet .button-ghost {
+  color: #fffdf8;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: transparent;
+}
+
+/* Bid Stream & Settlement Inspector */
+.bid-stream-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.bid-stream-head h2 {
+  margin-top: 6px;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+}
+
+.stream-count-badge {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.bid-stream-list {
+  display: grid;
+  gap: 10px;
+}
+
+.bid-stream-row {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bid-row-left strong {
+  display: block;
+  font-size: 0.94rem;
+}
+
+.bid-row-left small {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+
+.bid-row-right {
+  text-align: right;
+  flex: none;
+}
+
+.invoice-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+}
+
+.invoice-badge.state-hold_locked {
+  background: color-mix(in srgb, var(--teal) 18%, transparent);
+  color: var(--teal);
+}
+
+.invoice-badge.state-outbid_cancelled {
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  color: var(--orange);
+}
+
+.invoice-badge.state-settled_l1,
+.invoice-badge.state-bond_locked {
+  background: color-mix(in srgb, var(--violet) 16%, transparent);
+  color: var(--violet);
+}
+
+.bid-row-right small {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.inspector-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.inspector-tabs button {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.inspector-tabs button.is-active {
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  border-color: var(--inverse-surface);
+}
+
+.inspector-kv-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.inspector-kv-grid > div {
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.inspector-kv-grid small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.inspector-kv-grid strong {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+}
