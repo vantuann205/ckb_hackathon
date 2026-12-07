@@ -82,12 +82,20 @@ export const REVENUE_STREAMS = [
     badge: 'Zero token subsidies',
   },
   {
-    category: 'SaaS & Discovery',
-    source: 'Host Monetization',
-    title: 'Pro Seller ($19/mo) & Featured Rooms ($5-$15)',
+    category: 'Host SaaS',
+    source: 'Monthly Plan',
+    title: 'Pro Seller & Host Plan ($19/mo)',
     description:
-      'Recurring SaaS tooling for high-frequency hosts (custom branding, analytics, priority alerts) plus pinned room discovery placements.',
-    badge: 'High-margin add-on',
+      'Recurring SaaS tooling for high-frequency hosts featuring custom room branding, CSV bid analytics, and priority webhook alerts.',
+    badge: 'Recurring SaaS',
+  },
+  {
+    category: 'Discovery Boost',
+    source: 'Pinned Placement',
+    title: 'Featured Room Placement ($5-$15/room)',
+    description:
+      'Optional flat-rate visibility boost that pins an active room at the top of the /rooms directory to capture immediate bidder liquidity.',
+    badge: 'High-margin boost',
   },
 ];
 

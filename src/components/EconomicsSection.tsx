@@ -94,9 +94,18 @@ export function EconomicsSection() {
         {REVENUE_STREAMS.map((stream, index) => (
           <article key={stream.title} className={`article-card article-${index + 1}`} data-reveal>
             <div className="article-art" aria-hidden="true">
-              <span className="market-line line-one" />
-              <span className="market-line line-two" />
-              <i>{index === 0 ? '2%' : index === 1 ? '20%' : '$19'}</i>
+              {index % 2 === 0 ? (
+                <>
+                  <span className="market-line line-one" />
+                  <span className="market-line line-two" />
+                </>
+              ) : (
+                <>
+                  <span className="inquiry-ring" />
+                  <span className="inquiry-ring ring-two" />
+                </>
+              )}
+              <i>{index === 0 ? '2%' : index === 1 ? '20%' : index === 2 ? '$19' : '$10'}</i>
               <b>CKB</b>
             </div>
             <div className="article-copy">
