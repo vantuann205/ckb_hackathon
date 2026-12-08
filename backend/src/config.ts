@@ -1,0 +1,24 @@
+import 'dotenv/config';
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required in backend/.env`);
+  return value;
+}
+
+export function getConfig() {
+  const key = required('INVOICE_ENCRYPTION_KEY');
+  if (!/^[0-9a-fA-F]{64}$/.test(key)) throw new Error('INVOICE_ENCRYPTION_KEY must be 64 hex characters');
+  const jwtSecret = required('JWT_SECRET');
+  if (jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
+  return {
+    databaseUrl: required('DATABASE_URL'),
+    jwtSecret,
+    encryptionKey: Buffer.from(key, 'hex'),
+    port: Number(process.env.PORT ?? 4000),
+    host: process.env.HOST ?? '127.0.0.1',
+    corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:3000',
+    webhookSecret: process.env.FIBER_WEBHOOK_SECRET,
+    devMode: process.env.NODE_ENV !== 'production',
+  };
+}

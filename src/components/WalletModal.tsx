@@ -11,6 +11,7 @@ interface WalletModalProps {
   connectedProvider: string | null;
   onClose: () => void;
   onConnect: (address: string, providerName: string) => void;
+  onOpenRealWallet: () => void;
   onDisconnect: () => void;
 }
 
@@ -20,6 +21,7 @@ export function WalletModal({
   connectedProvider,
   onClose,
   onConnect,
+  onOpenRealWallet,
   onDisconnect,
 }: WalletModalProps) {
   if (!isOpen) return null;
@@ -38,8 +40,12 @@ export function WalletModal({
         </div>
 
         <p className="wallet-modal-sub">
-          BidLock never holds private keys or pools user funds. Choose a testnet signer to preview Hold Invoice locking and bond verification.
+          Sign in with a real wallet, or choose a demo identity for the mock invoice flow.
         </p>
+
+        <button type="button" className="button button-primary" onClick={onOpenRealWallet}>
+          Connect & Sign with Real Wallet
+        </button>
 
         {connectedAddress && (
           <div className="wallet-connected-banner">
@@ -60,6 +66,7 @@ export function WalletModal({
           </div>
         )}
 
+        <p className="wallet-modal-sub">Demo wallets (development only)</p>
         <div className="wallet-option-list">
           {WALLET_OPTIONS.map((option) => {
             const isSelected = connectedAddress === option.mockAddress;

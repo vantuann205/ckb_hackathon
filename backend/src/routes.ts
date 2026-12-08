@@ -1,0 +1,469 @@
+import type { FastifyInstance } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { ccc } from '@ckb-ccc/core';
+import { transaction } from './db/pool.js';
+import { RoomEvents } from './events.js';
+import { amountSchema, ApiError, parseAmount, userId } from './utils.js';
+import type { IHoldInvoiceAdapter } from './adapters/interfaces.js';
+
+type Config = { devMode: boolean; host: string; corsOrigin: string; webhookSecret?: string };
+type Row = Record<string, unknown>;
+
+const idParams = z.object({ id: z.string().uuid() });
+const invoiceParams = z.object({ paymentHash: z.string().min(1) });
+
+function signInMessage(walletAddress: string, nonce: string, origin: string) {
+  return `Sign in to BidLock\nOrigin: ${origin}\nWallet: ${walletAddress}\nNonce: ${nonce}`;
+}
+
+function sameWalletAddress(left: string, right: string): boolean {
+  if (/^0x[0-9a-fA-F]{40}$/.test(left) && /^0x[0-9a-fA-F]{40}$/.test(right)) {
+    return left.toLowerCase() === right.toLowerCase();
+  }
+  return left === right;
+}
+
+async function signatureAddress(identity: string, signType: string, requestedAddress: string): Promise<string> {
+  if (signType === ccc.SignerSignType.CkbSecp256k1 && /^0x[0-9a-fA-F]{66}$/.test(identity)) {
+    const owner = requestedAddress.startsWith('ckb1')
+      ? ccc.ClientPublicMainnet.open() : ccc.ClientPublicTestnet.open();
+    try {
+      return await new ccc.SignerCkbPublicKey(owner.value, identity).getInternalAddress();
+    } finally { await owner.dispose(); }
+  }
+  try {
+    const parsed: unknown = JSON.parse(identity);
+    if (parsed && typeof parsed === 'object' && 'address' in parsed && typeof parsed.address === 'string') {
+      return parsed.address;
+    }
+  } catch { /* Plain address identity. */ }
+  return identity;
+}
+
+function auctionJson(row: Row) {
+  return {
+    id: row.id, sellerId: row.seller_id, title: row.title, description: row.description,
+    imageUrl: row.image_url, assetReference: row.asset_reference, category: row.category,
+    communityHost: row.community_host, featuredPinned: row.featured_pinned,
+    reserveAmountShannons: row.reserve_amount_shannons,
+    minIncrementShannons: row.min_increment_shannons,
+    sellerBondAmountShannons: row.seller_bond_amount_shannons,
+    highestBidId: row.highest_bid_id, highestAmountShannons: row.highest_amount_shannons,
+    feeBps: row.fee_bps, status: row.status, startAt: row.start_at,
+    endAt: row.end_at, settlementTxHash: row.settlement_tx_hash,
+    createdAt: row.created_at,
+  };
+}
+
+function bidJson(row: Row) {
+  return {
+    id: row.id, auctionId: row.auction_id, bidderId: row.bidder_id,
+    amountShannons: row.amount_shannons, status: row.status,
+    createdAt: row.created_at, lockedAt: row.locked_at, resolvedAt: row.resolved_at,
+  };
+}
+
+async function insertInvoice(
+  client: pg.PoolClient, owner: { auctionId?: string; bidId?: string }, amount: bigint,
+  paymentDeadline: Date, holdExpiry: Date, adapter: IHoldInvoiceAdapter,
+) {
+  const memo = owner.auctionId ? `seller-bond:${owner.auctionId}` : `bid:${owner.bidId}`;
+  const mock = adapter.createHoldInvoice(amount, memo, holdExpiry);
+  const result = await client.query<Row>(`
+    INSERT INTO hold_invoices (seller_bond_auction_id, bid_id, payment_hash,
+      payment_request, preimage_ciphertext, amount_shannons, payment_deadline_at, hold_expires_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [owner.auctionId ?? null, owner.bidId ?? null, mock.paymentHash, mock.paymentRequest,
+      mock.preimageCiphertext, amount.toString(), paymentDeadline, holdExpiry]);
+  return { id: result.rows[0].id, paymentHash: mock.paymentHash,
+    paymentRequest: mock.paymentRequest, paymentDeadlineAt: paymentDeadline,
+    holdExpiresAt: holdExpiry };
+}
+
+export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: RoomEvents, config: Config,
+  holdAdapter: IHoldInvoiceAdapter) {
+  app.get('/api/health', async () => {
+    await pool.query('SELECT 1');
+    return { ok: true };
+  });
+
+  app.post('/api/auth/nonce', async (request) => {
+    const { walletAddress } = z.object({ walletAddress: z.string().trim().min(3).max(500) }).parse(request.body);
+    const nonce = randomBytes(32).toString('hex');
+    const nonceHash = createHash('sha256').update(nonce).digest('hex');
+    await pool.query(`INSERT INTO users (wallet_address, auth_nonce_hash, auth_nonce_expires_at)
+      VALUES ($1, $2, now() + interval '5 minutes')
+      ON CONFLICT (wallet_address) DO UPDATE SET
+        auth_nonce_hash = EXCLUDED.auth_nonce_hash,
+        auth_nonce_expires_at = EXCLUDED.auth_nonce_expires_at`, [walletAddress, nonceHash]);
+    return { nonce, message: signInMessage(walletAddress, nonce, config.corsOrigin), expiresInSeconds: 300 };
+  });
+
+  app.post('/api/auth/verify', async (request) => {
+    const body = z.object({ walletAddress: z.string().min(3).max(500), nonce: z.string().regex(/^[a-f0-9]{64}$/),
+      signature: z.object({ signature: z.string().min(1), identity: z.string().min(1),
+        signType: z.string().min(1) }) }).parse(request.body);
+    if (!sameWalletAddress(await signatureAddress(body.signature.identity, body.signature.signType, body.walletAddress), body.walletAddress)) {
+      throw new ApiError(401, 'Signature identity does not match wallet');
+    }
+    const message = signInMessage(body.walletAddress, body.nonce, config.corsOrigin);
+    let valid = false;
+    try {
+      valid = await ccc.Signer.verifyMessage(message,
+        new ccc.Signature(body.signature.signature, body.signature.identity,
+          body.signature.signType as ccc.SignerSignType));
+    } catch { valid = false; }
+    if (!valid) throw new ApiError(401, 'Invalid wallet signature');
+    const nonceHash = createHash('sha256').update(body.nonce).digest('hex');
+    const result = await pool.query<Row>(`UPDATE users SET auth_nonce_hash = NULL,
+      auth_nonce_expires_at = NULL WHERE wallet_address = $1 AND auth_nonce_hash = $2
+      AND auth_nonce_expires_at > now() RETURNING id, wallet_address, display_name`,
+      [body.walletAddress, nonceHash]);
+    if (!result.rowCount) throw new ApiError(401, 'Nonce expired or already used');
+    const user = result.rows[0];
+    return { token: app.jwt.sign({ sub: user.id }, { expiresIn: '12h' }), user: {
+      id: user.id, walletAddress: user.wallet_address, displayName: user.display_name,
+    } };
+  });
+
+  app.post('/api/auth/dev-login', async (request) => {
+    if (!config.devMode || !['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
+      throw new ApiError(404, 'Not found');
+    }
+    const body = z.object({ walletAddress: z.string().min(3).max(200), displayName: z.string().max(100).optional() }).parse(request.body);
+    const result = await pool.query<Row>(`
+      INSERT INTO users (wallet_address, display_name) VALUES ($1, $2)
+      ON CONFLICT (wallet_address) DO UPDATE SET display_name = COALESCE(EXCLUDED.display_name, users.display_name)
+      RETURNING id, wallet_address, display_name`, [body.walletAddress, body.displayName ?? null]);
+    const user = result.rows[0];
+    return { token: app.jwt.sign({ sub: user.id }, { expiresIn: '12h' }), user: {
+      id: user.id, walletAddress: user.wallet_address, displayName: user.display_name,
+    } };
+  });
+
+  app.get('/api/auctions', async (request) => {
+    const query = z.object({ status: z.enum(['DRAFT','AWAITING_BOND','ACTIVE','SETTLING','SETTLED','CANCELLED','DISPUTED']).optional(),
+      category: z.string().optional(), search: z.string().max(100).optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(30),
+      offset: z.coerce.number().int().min(0).default(0) }).parse(request.query);
+    const result = await pool.query<Row>(`
+      SELECT * FROM auctions WHERE ($1::auction_status IS NULL OR status = $1)
+        AND ($2::text IS NULL OR category = $2)
+        AND ($3::text IS NULL OR title ILIKE '%' || $3 || '%' OR community_host ILIKE '%' || $3 || '%')
+      ORDER BY featured_pinned DESC, created_at DESC, id DESC LIMIT $4 OFFSET $5`,
+      [query.status ?? null, query.category ?? null, query.search ?? null, query.limit, query.offset]);
+    return { auctions: result.rows.map(auctionJson), limit: query.limit, offset: query.offset };
+  });
+
+  app.get('/api/auctions/:id', async (request) => {
+    const { id } = idParams.parse(request.params);
+    const auction = await pool.query<Row>('SELECT * FROM auctions WHERE id = $1', [id]);
+    if (!auction.rowCount) throw new ApiError(404, 'Auction not found');
+    const [bids, topBids, history] = await Promise.all([
+      pool.query<Row>('SELECT * FROM bids WHERE auction_id = $1 ORDER BY created_at DESC LIMIT 50', [id]),
+      pool.query<Row>(`SELECT * FROM bids WHERE auction_id = $1 AND status IN
+        ('LOCKED_HIGHEST','OUTBID_REFUNDED','SETTLED_WINNER')
+        ORDER BY amount_shannons DESC, created_at ASC LIMIT 10`, [id]),
+      pool.query<Row>('SELECT id, event_type, actor_id, payload, created_at FROM auction_events WHERE auction_id = $1 ORDER BY id DESC LIMIT 100', [id]),
+    ]);
+    return { auction: auctionJson(auction.rows[0]), bids: bids.rows.map(bidJson),
+      topBids: topBids.rows.map(bidJson), events: history.rows };
+  });
+
+  app.post('/api/auctions', async (request, reply) => {
+    const sellerId = await userId(request);
+    const body = z.object({ title: z.string().trim().min(1).max(200), description: z.string().max(5000).default(''),
+      imageUrl: z.string().url().optional(), assetReference: z.string().max(300).optional(),
+      category: z.string().max(100).optional(), communityHost: z.string().max(200).optional(),
+      featuredPinned: z.boolean().default(false), reserveAmountShannons: amountSchema,
+      minIncrementShannons: amountSchema, durationSeconds: z.number().int().min(60).max(604800) }).parse(request.body);
+    const reserve = parseAmount(body.reserveAmountShannons);
+    const increment = parseAmount(body.minIncrementShannons);
+    const bond = reserve / 20n > 30000000000n ? reserve / 20n : 30000000000n;
+    const now = new Date();
+    const end = new Date(now.getTime() + body.durationSeconds * 1000);
+    const result = await transaction(pool, async (client) => {
+      const created = await client.query<Row>(`
+        INSERT INTO auctions (seller_id, title, description, image_url, asset_reference, category,
+          community_host, featured_pinned, reserve_amount_shannons, min_increment_shannons,
+          seller_bond_amount_shannons, status, start_at, end_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'AWAITING_BOND',$12,$13) RETURNING *`,
+        [sellerId, body.title, body.description, body.imageUrl ?? null, body.assetReference ?? null,
+          body.category ?? null, body.communityHost ?? null, body.featuredPinned,
+          reserve.toString(), increment.toString(), bond.toString(), now, end]);
+      const auction = created.rows[0];
+      const invoice = await insertInvoice(client, { auctionId: String(auction.id) }, bond,
+        new Date(now.getTime() + 5 * 60_000), new Date(end.getTime() + 60 * 60_000), holdAdapter);
+      await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id)
+        VALUES ($1, 'AUCTION_CREATED', $2)`, [auction.id, sellerId]);
+      return { auction: auctionJson(auction), invoice };
+    });
+    return reply.code(201).send(result);
+  });
+
+  app.post('/api/auctions/:id/cancel', async (request) => {
+    const sellerId = await userId(request);
+    const { id } = idParams.parse(request.params);
+    const result = await transaction(pool, async (client) => {
+      const found = await client.query<Row>('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [id]);
+      if (!found.rowCount) throw new ApiError(404, 'Auction not found');
+      const auction = found.rows[0];
+      if (auction.seller_id !== sellerId) throw new ApiError(403, 'Seller only');
+      if (!['AWAITING_BOND','ACTIVE'].includes(String(auction.status)) || auction.highest_bid_id) {
+        throw new ApiError(409, 'Auction cannot be cancelled');
+      }
+      const bond = await client.query<Row>('SELECT id FROM hold_invoices WHERE seller_bond_auction_id = $1', [id]);
+      await client.query("UPDATE auctions SET status = 'SETTLING' WHERE id = $1", [id]);
+      await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+        VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+        [id, bond.rows[0].id, `cancel-bond:${id}`]);
+      await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id)
+        VALUES ($1, 'AUCTION_CANCEL_REQUESTED', $2)`, [id, sellerId]);
+      return { status: 'SETTLING' };
+    });
+    events.publish(id, 'AUCTION_SETTLING');
+    return result;
+  });
+
+  app.post('/api/auctions/:id/bids', async (request, reply) => {
+    const bidderId = await userId(request);
+    const { id } = idParams.parse(request.params);
+    const body = z.object({ amountShannons: amountSchema, idempotencyKey: z.string().min(1).max(100) }).parse(request.body);
+    const amount = parseAmount(body.amountShannons);
+    const result = await transaction(pool, async (client) => {
+      const found = await client.query<Row>('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [id]);
+      if (!found.rowCount) throw new ApiError(404, 'Auction not found');
+      const auction = found.rows[0];
+      const existing = await client.query<Row>(`
+        SELECT b.*, i.payment_hash, i.payment_request, i.payment_deadline_at, i.hold_expires_at
+        FROM bids b JOIN hold_invoices i ON i.bid_id = b.id
+        WHERE b.bidder_id = $1 AND b.idempotency_key = $2`, [bidderId, body.idempotencyKey]);
+      if (existing.rowCount) {
+        const old = existing.rows[0];
+        if (old.auction_id !== id || BigInt(String(old.amount_shannons)) !== amount) {
+          throw new ApiError(409, 'Idempotency key already used for another bid');
+        }
+        return { bid: bidJson(old), invoice: { paymentHash: old.payment_hash,
+          paymentRequest: old.payment_request, paymentDeadlineAt: old.payment_deadline_at,
+          holdExpiresAt: old.hold_expires_at } };
+      }
+      if (auction.seller_id === bidderId) throw new ApiError(403, 'Seller cannot bid');
+      if (auction.status !== 'ACTIVE' || new Date(String(auction.end_at)) <= new Date()) {
+        throw new ApiError(409, 'Auction is not accepting bids');
+      }
+      const highest = BigInt(String(auction.highest_amount_shannons));
+      const reserve = BigInt(String(auction.reserve_amount_shannons));
+      const increment = BigInt(String(auction.min_increment_shannons));
+      const minimum = highest ? (highest + increment > reserve ? highest + increment : reserve) : reserve;
+      if (amount < minimum) throw new ApiError(409, `Minimum bid is ${minimum} shannons`);
+      const created = await client.query<Row>(`
+        INSERT INTO bids (auction_id, bidder_id, amount_shannons, idempotency_key)
+        VALUES ($1,$2,$3,$4) RETURNING *`, [id, bidderId, amount.toString(), body.idempotencyKey]);
+      const now = new Date();
+      const invoice = await insertInvoice(client, { bidId: String(created.rows[0].id) }, amount,
+        new Date(now.getTime() + 3 * 60_000),
+        new Date(new Date(String(auction.end_at)).getTime() + 60 * 60_000), holdAdapter);
+      return { bid: bidJson(created.rows[0]), invoice };
+    });
+    return reply.code(201).send(result);
+  });
+
+  app.get('/api/bids/me', async (request) => {
+    const bidderId = await userId(request);
+    const bids = await pool.query<Row>(`
+      SELECT * FROM bids WHERE bidder_id = $1 ORDER BY created_at DESC LIMIT 100`, [bidderId]);
+    return { bids: bids.rows.map(bidJson) };
+  });
+
+  app.get('/api/dashboard/me', async (request) => {
+    const sellerId = await userId(request);
+    const result = await pool.query<Row>('SELECT * FROM auctions WHERE seller_id = $1 ORDER BY created_at DESC LIMIT 100', [sellerId]);
+    let settledVolume = 0n;
+    let feeTotal = 0n;
+    for (const row of result.rows) {
+      if (row.status !== 'SETTLED') continue;
+      const amount = BigInt(String(row.highest_amount_shannons));
+      settledVolume += amount;
+      feeTotal += amount * BigInt(String(row.fee_bps)) / 10000n;
+    }
+    return { auctions: result.rows.map(auctionJson),
+      activeCount: result.rows.filter((row) => row.status === 'ACTIVE').length,
+      settledCount: result.rows.filter((row) => row.status === 'SETTLED').length,
+      settledVolumeShannons: settledVolume.toString(), feeShannons: feeTotal.toString() };
+  });
+
+  app.get('/api/invoices/:paymentHash/status', async (request) => {
+    const actorId = await userId(request);
+    const { paymentHash } = invoiceParams.parse(request.params);
+    const result = await pool.query<Row>(`
+      SELECT i.status, i.payment_hash, i.payment_deadline_at, i.hold_expires_at,
+        a.seller_id, b.bidder_id
+      FROM hold_invoices i
+      LEFT JOIN auctions a ON a.id = i.seller_bond_auction_id
+      LEFT JOIN bids b ON b.id = i.bid_id
+      WHERE i.payment_hash = $1`, [paymentHash]);
+    if (!result.rowCount) throw new ApiError(404, 'Invoice not found');
+    const row = result.rows[0];
+    if (row.seller_id !== actorId && row.bidder_id !== actorId) throw new ApiError(403, 'Forbidden');
+    return { paymentHash: row.payment_hash, status: row.status,
+      paymentDeadlineAt: row.payment_deadline_at, holdExpiresAt: row.hold_expires_at };
+  });
+
+  const acceptInvoice = async (paymentHash: string, actorId?: string) => {
+      const initial = await pool.query<Row>(`
+        SELECT i.seller_bond_auction_id, b.auction_id AS bid_auction_id
+        FROM hold_invoices i LEFT JOIN bids b ON b.id = i.bid_id
+        WHERE i.payment_hash = $1`, [paymentHash]);
+      if (!initial.rowCount) throw new ApiError(404, 'Invoice not found');
+      const auctionId = String(initial.rows[0].seller_bond_auction_id ?? initial.rows[0].bid_auction_id);
+      const result = await transaction(pool, async (client) => {
+        const found = await client.query<Row>('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [auctionId]);
+        const auction = found.rows[0];
+        const invoices = await client.query<Row>(`
+          SELECT i.*, b.bidder_id, b.amount_shannons AS bid_amount, b.status AS bid_status
+          FROM hold_invoices i LEFT JOIN bids b ON b.id = i.bid_id
+          WHERE i.payment_hash = $1 FOR UPDATE OF i`, [paymentHash]);
+        const invoice = invoices.rows[0];
+        if (actorId && (invoice.seller_bond_auction_id ? auction.seller_id !== actorId : invoice.bidder_id !== actorId)) {
+          throw new ApiError(403, 'Invoice owner only');
+        }
+        const eventActorId = actorId ?? String(invoice.seller_bond_auction_id ? auction.seller_id : invoice.bidder_id);
+        if (invoice.status === 'EXPIRED' && !actorId) {
+          await client.query("UPDATE hold_invoices SET status = 'ACCEPTED', accepted_at = now() WHERE id = $1", [invoice.id]);
+          if (invoice.bid_id) {
+            await client.query("UPDATE bids SET status = 'CANCEL_PENDING' WHERE id = $1 AND status = 'EXPIRED'", [invoice.bid_id]);
+            await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+              VALUES ($1, 'CANCEL_OUTBID', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+              [auctionId, invoice.id, `cancel-outbid:${invoice.bid_id}`]);
+          } else {
+            await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+              VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+              [auctionId, invoice.id, `cancel-bond:${auctionId}`]);
+          }
+          await client.query(`INSERT INTO auction_events (auction_id, event_type, payload)
+            VALUES ($1, 'LATE_ACCEPTANCE_CANCEL_PENDING', $2)`, [auctionId,
+            JSON.stringify({ invoiceId: invoice.id })]);
+          return { auctionId, status: 'CANCEL_PENDING', changed: true,
+            event: invoice.bid_id ? 'BID_CANCEL_PENDING' : 'BOND_CANCEL_PENDING' };
+        }
+        if (invoice.status === 'CANCELLED' && !actorId) {
+          await client.query("UPDATE auctions SET status = 'DISPUTED' WHERE id = $1 AND status NOT IN ('SETTLED','CANCELLED')", [auctionId]);
+          await client.query(`INSERT INTO auction_events (auction_id, event_type, payload)
+            VALUES ($1, 'ACCEPTED_AFTER_CANCEL', $2)`, [auctionId, JSON.stringify({ invoiceId: invoice.id })]);
+          return { auctionId, status: 'DISPUTED', changed: true, event: 'AUCTION_DISPUTED' };
+        }
+        if (invoice.status !== 'OPEN') return { auctionId, status: invoice.status, changed: false };
+        if (actorId && new Date(String(invoice.payment_deadline_at)) <= new Date()) throw new ApiError(409, 'Payment deadline passed');
+        await client.query("UPDATE hold_invoices SET status = 'ACCEPTED', accepted_at = now() WHERE id = $1", [invoice.id]);
+        if (invoice.seller_bond_auction_id) {
+          if (auction.status !== 'AWAITING_BOND') {
+            await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+              VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+              [auctionId, invoice.id, `cancel-bond:${auctionId}`]);
+            return { auctionId, status: 'CANCEL_PENDING', changed: true, event: 'BOND_CANCEL_PENDING' };
+          }
+          await client.query("UPDATE auctions SET status = 'ACTIVE' WHERE id = $1", [auctionId]);
+          await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id)
+            VALUES ($1, 'BOND_LOCKED', $2)`, [auctionId, eventActorId]);
+          return { auctionId, status: 'ACTIVE', changed: true, event: 'AUCTION_ACTIVATED' };
+        }
+        const bidId = String(invoice.bid_id);
+        if (invoice.bid_status !== 'PENDING_PAYMENT') return { auctionId, status: invoice.bid_status, changed: false };
+        const amount = BigInt(String(invoice.bid_amount));
+        const highest = BigInt(String(auction.highest_amount_shannons));
+        const reserve = BigInt(String(auction.reserve_amount_shannons));
+        const increment = BigInt(String(auction.min_increment_shannons));
+        const minimum = highest ? (highest + increment > reserve ? highest + increment : reserve) : reserve;
+        if (auction.status === 'ACTIVE' && new Date(String(auction.end_at)) > new Date() && amount >= minimum) {
+          if (auction.highest_bid_id) {
+            await client.query("UPDATE bids SET status = 'CANCEL_PENDING', resolved_at = now() WHERE id = $1", [auction.highest_bid_id]);
+            const oldInvoice = await client.query<Row>('SELECT id FROM hold_invoices WHERE bid_id = $1', [auction.highest_bid_id]);
+            await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+              VALUES ($1, 'CANCEL_OUTBID', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+              [auctionId, oldInvoice.rows[0].id, `cancel-outbid:${auction.highest_bid_id}`]);
+          }
+          await client.query("UPDATE bids SET status = 'LOCKED_HIGHEST', locked_at = now() WHERE id = $1", [bidId]);
+          await client.query('UPDATE auctions SET highest_bid_id = $1, highest_amount_shannons = $2 WHERE id = $3',
+            [bidId, amount.toString(), auctionId]);
+          await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id, payload)
+            VALUES ($1, 'BID_LOCKED', $2, $3)`, [auctionId, eventActorId, JSON.stringify({ bidId, amountShannons: amount.toString() })]);
+          return { auctionId, status: 'LOCKED_HIGHEST', changed: true, event: 'NEW_HIGHEST_BID',
+            payload: { bidId, amountShannons: amount.toString() } };
+        }
+        await client.query("UPDATE bids SET status = 'CANCEL_PENDING', resolved_at = now() WHERE id = $1", [bidId]);
+        await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+          VALUES ($1, 'CANCEL_OUTBID', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+          [auctionId, invoice.id, `cancel-outbid:${bidId}`]);
+        await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id, payload)
+          VALUES ($1, 'LATE_BID_CANCEL_PENDING', $2, $3)`, [auctionId, eventActorId, JSON.stringify({ bidId })]);
+        return { auctionId, status: 'CANCEL_PENDING', changed: true, event: 'BID_CANCEL_PENDING', payload: { bidId } };
+      });
+      if (result.changed && result.event) events.publish(auctionId, result.event, result.payload);
+      return result;
+  };
+
+  if (config.webhookSecret && !config.webhookSecret.startsWith('replace-with-')) {
+    app.post('/api/webhooks/fiber-invoice', { config: { rawBody: true } }, async (request) => {
+      const raw = request.rawBody;
+      const given = request.headers['x-bidlock-signature'];
+      if (!raw || typeof given !== 'string' || !/^sha256=[a-f0-9]{64}$/.test(given)) {
+        throw new ApiError(401, 'Invalid webhook signature');
+      }
+      const expected = createHmac('sha256', config.webhookSecret!).update(raw).digest('hex');
+      if (!timingSafeEqual(Buffer.from(given.slice(7), 'hex'), Buffer.from(expected, 'hex'))) {
+        throw new ApiError(401, 'Invalid webhook signature');
+      }
+      const body = z.object({ paymentHash: z.string().min(1),
+        status: z.enum(['ACCEPTED', 'SETTLED', 'CANCELLED']) }).parse(request.body);
+      if (body.status === 'ACCEPTED') return acceptInvoice(body.paymentHash);
+      const initial = await pool.query<Row>(`SELECT i.seller_bond_auction_id, b.auction_id AS bid_auction_id
+        FROM hold_invoices i LEFT JOIN bids b ON b.id = i.bid_id WHERE i.payment_hash = $1`, [body.paymentHash]);
+      if (!initial.rowCount) throw new ApiError(404, 'Invoice not found');
+      const auctionId = String(initial.rows[0].seller_bond_auction_id ?? initial.rows[0].bid_auction_id);
+      const changed = await transaction(pool, async (client) => {
+        await client.query('SELECT id FROM auctions WHERE id = $1 FOR UPDATE', [auctionId]);
+        const result = await client.query<Row>('SELECT * FROM hold_invoices WHERE payment_hash = $1 FOR UPDATE', [body.paymentHash]);
+        const invoice = result.rows[0];
+        if (invoice.status === body.status) return false;
+        if (body.status === 'SETTLED' && invoice.status !== 'ACCEPTED') {
+          throw new ApiError(409, 'Unexpected invoice settlement');
+        }
+        if (body.status === 'CANCELLED' && invoice.status === 'SETTLED') {
+          throw new ApiError(409, 'Settled invoice cannot be cancelled');
+        }
+        await client.query(`UPDATE hold_invoices SET status = $1,
+          settled_at = CASE WHEN $1 = 'SETTLED' THEN now() ELSE settled_at END,
+          cancelled_at = CASE WHEN $1 = 'CANCELLED' THEN now() ELSE cancelled_at END
+          WHERE id = $2`, [body.status, invoice.id]);
+        const job = await client.query(`SELECT 1 FROM settlement_jobs
+          WHERE target_invoice_id = $1 AND status <> 'DONE' LIMIT 1`, [invoice.id]);
+        if (!job.rowCount) {
+          await client.query("UPDATE auctions SET status = 'DISPUTED' WHERE id = $1 AND status NOT IN ('CANCELLED','SETTLED')", [auctionId]);
+        }
+        await client.query(`INSERT INTO auction_events (auction_id, event_type, payload)
+          VALUES ($1, 'INVOICE_RECONCILED', $2)`, [auctionId,
+          JSON.stringify({ paymentHash: body.paymentHash, status: body.status })]);
+        return true;
+      });
+      if (changed) events.publish(auctionId, 'INVOICE_RECONCILED', { paymentHash: body.paymentHash, status: body.status });
+      return { changed };
+    });
+  }
+
+  if (config.devMode && ['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
+    app.post('/api/dev/invoices/:paymentHash/accept', async (request) => {
+      const actorId = await userId(request);
+      const { paymentHash } = invoiceParams.parse(request.params);
+      return acceptInvoice(paymentHash, actorId);
+    });
+  }
+
+  app.get('/ws/auctions/:id', { websocket: true }, (socket, request) => {
+    const parsed = idParams.safeParse(request.params);
+    if (!parsed.success) { socket.close(1008, 'Invalid auction ID'); return; }
+    events.add(parsed.data.id, socket);
+    socket.send(JSON.stringify({ type: 'CONNECTED', auctionId: parsed.data.id }));
+  });
+}

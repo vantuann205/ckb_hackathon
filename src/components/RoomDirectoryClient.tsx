@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AUCTION_ROOMS } from '@/data/rooms';
 import type { RoomCategory, RoomStatus } from '@/types/auction';
 import { formatCkb, formatCountdown, formatUsd, ckbToUsd } from '@/utils/format';
 import { Icon } from './Icon';
+import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
 
 const STATUS_FILTERS: Array<{ label: string; value: 'ALL' | RoomStatus }> = [
   { label: 'All Rooms', value: 'ALL' },
@@ -21,6 +22,28 @@ export function RoomDirectoryClient() {
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RoomCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'highest' | 'ending' | 'bids'>('highest');
+  const [apiRooms, setApiRooms] = useState<ApiAuction[]>([]);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const load = () => api<{ auctions: ApiAuction[] }>('/api/auctions?limit=100')
+      .then((result) => { if (active) { setApiRooms(result.auctions); setApiError(null); } })
+      .catch((error: Error) => { if (active) setApiError(error.message); });
+    void load();
+    const timer = window.setInterval(() => void load(), 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
+  const visibleApiRooms = apiRooms.filter((room) => {
+    if (room.status !== 'ACTIVE' && room.status !== 'SETTLING' && room.status !== 'SETTLED') return false;
+    if (statusFilter === 'SETTLED' && room.status !== 'SETTLED') return false;
+    if (statusFilter === 'LIVE' && room.status !== 'ACTIVE') return false;
+    if (statusFilter === 'ENDING_SOON' && room.status !== 'SETTLING') return false;
+    if (categoryFilter !== 'ALL' && room.category !== categoryFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    return !q || room.title.toLowerCase().includes(q) || (room.communityHost ?? '').toLowerCase().includes(q);
+  });
 
   const filteredRooms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -109,6 +132,25 @@ export function RoomDirectoryClient() {
         ))}
       </div>
 
+      <div className="section-intro compact"><div><span className="section-kicker">Neon Database</span><h2>Live Backend Rooms</h2></div></div>
+      {apiError && <p role="alert">Backend unavailable: {apiError}</p>}
+      <div className="directory-grid">
+        {visibleApiRooms.map((room) => (
+          <article key={room.id} className="directory-card accent-teal" data-reveal>
+            <div className="directory-card-top">
+              <span className={`room-status-pill status-${room.status === 'ACTIVE' ? 'live' : room.status === 'SETTLED' ? 'settled' : 'ending_soon'}`}>
+                {room.status}
+              </span>
+              {room.featuredPinned && <span className="featured-pin-badge">Featured</span>}
+            </div>
+            <h3>{room.title}</h3>
+            <p>{room.category ?? 'Auction'} · {room.communityHost ?? 'Independent seller'}</p>
+            <div className="directory-card-metrics"><span>Highest bid</span><strong>{formatCkb(shannonsToCkb(room.highestAmountShannons))}</strong></div>
+            <Link className="button button-primary" href={`/rooms/${room.id}`}>Open Live Room <Icon name="arrow-right" size={16} /></Link>
+          </article>
+        ))}
+      </div>
+      <div className="section-intro compact"><div><span className="section-kicker">Preview Data</span><h2>Demo Rooms</h2></div></div>
       <div className="directory-grid">
         {filteredRooms.map((room) => (
           <article key={room.slug} className={`directory-card accent-${room.accent}`} data-reveal>

@@ -1,0 +1,15 @@
+export type InvoiceStatus = 'OPEN' | 'ACCEPTED' | 'SETTLED' | 'CANCELLED' | 'EXPIRED';
+
+export interface IHoldInvoiceAdapter {
+  createHoldInvoice(amount: bigint, memo: string, expiresAt: Date): {
+    paymentHash: string; paymentRequest: string; preimageCiphertext: Buffer;
+  };
+  getInvoiceStatus(paymentHash: string): Promise<InvoiceStatus | null>;
+  settleHoldInvoice(paymentHash: string, encryptedPreimage: Buffer): Promise<void>;
+  cancelHoldInvoice(paymentHash: string): Promise<void>;
+}
+
+export interface ISettlementAdapter {
+  anchorAuctionResult(auctionId: string, winnerBidId: string,
+    sellerPayout: bigint, fee: bigint): Promise<{ txHash: string; status: 'MOCK' }>;
+}

@@ -1,12 +1,12 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { HostDashboardClient } from '@/components/dashboard/HostDashboardClient';
+import { SellerDashboardClient } from '@/components/dashboard/SellerDashboardClient';
 
 export const metadata: Metadata = {
-  title: 'Host & Moderator Studio — BidLock',
-  description: 'Manage Fiber auction rooms, track 20% admin referral payouts, and preview Pro Seller plans.',
+  title: 'Seller Dashboard — BidLock',
+  description: 'Manage your BidLock rooms and inspect mock settlement results.',
 };
 
 export default function DashboardPage() {
-  return <HostDashboardClient />;
+  return <SellerDashboardClient />;
 }

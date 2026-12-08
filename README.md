@@ -47,4 +47,15 @@ npm install
 npm run dev
 ```
 
+In a second terminal, start the Neon-backed mock coordinator:
+
+```bash
+cd backend
+npm ci
+npm run db:migrate
+npm run dev
+```
+
+Configure `backend/.env` as described in [backend/README.md](backend/README.md). The wallet modal supports CCC signed login and development-only demo identities. Invoice and CKB settlement adapters still simulate payments. Newly created rooms appear in the **Live Backend Rooms** section of `/rooms`; the seller dashboard reads Neon. Original showcase rooms remain preview data.
+
 Open [http://localhost:3000](http://localhost:3000) to explore the full UI.

@@ -5,10 +5,13 @@ import Link from 'next/link';
 import type { RoomCategory } from '@/types/auction';
 import { calculateFeeSplit, ckbToUsd, formatCkb, formatUsd } from '@/utils/format';
 import { Icon } from '../Icon';
+import { useWallet } from '../AppShell';
+import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
 
 const CATEGORIES: RoomCategory[] = ['Spore NFT', 'Node Pass', 'Collectibles', 'OTC Bundle'];
 
 export function CreateRoomWizard() {
+  const { connectedAddress, apiToken, authError, openWalletModal } = useWallet();
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState('CKB Genesis Ranger Spore #108');
   const [category, setCategory] = useState<RoomCategory>('Spore NFT');
@@ -19,9 +22,42 @@ export function CreateRoomWizard() {
   const [communityHost, setCommunityHost] = useState('CKB Collectors Guild (Discord)');
   const [featuredBoost, setFeaturedBoost] = useState(true);
   const [launched, setLaunched] = useState(false);
+  const [createdAuctionId, setCreatedAuctionId] = useState<string | null>(null);
+  const [bondInvoice, setBondInvoice] = useState<ApiInvoice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const sellerBondCkb = Math.max(300, Math.round(reserveCkb * 0.05));
   const estSplit = calculateFeeSplit(ckbToUsd(reserveCkb));
+
+  const handleCreateRoom = async () => {
+    if (!connectedAddress) { openWalletModal(); return; }
+    if (!apiToken) { setError(authError ?? 'Wallet login is still connecting to the backend.'); return; }
+    setBusy(true); setError(null);
+    try {
+      const result = await api<{ auction: ApiAuction; invoice: ApiInvoice }>('/api/auctions', {
+        method: 'POST', token: apiToken,
+        body: { title, description: `${category} auction for ${assetId}`,
+          category, assetReference: assetId, communityHost, featuredPinned: featuredBoost,
+          reserveAmountShannons: ckbToShannons(reserveCkb),
+          minIncrementShannons: ckbToShannons(minIncrementCkb),
+          durationSeconds: durationHours * 3600 },
+      });
+      setCreatedAuctionId(result.auction.id);
+      setBondInvoice(result.invoice);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create room'); }
+    finally { setBusy(false); }
+  };
+
+  const handleAcceptBond = async () => {
+    if (!bondInvoice || !apiToken) return;
+    setBusy(true); setError(null);
+    try {
+      await api(`/api/dev/invoices/${bondInvoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
+      setLaunched(true);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not confirm bond'); }
+    finally { setBusy(false); }
+  };
 
   return (
     <section className="section shell studio-section">
@@ -64,13 +100,13 @@ export function CreateRoomWizard() {
               <span className="room-verify-pill">
                 <Icon name="check" size={14} /> Seller Bond Hold Invoice Verified
               </span>
-              <h2>Room Draft Ready for Fiber Coordinator</h2>
+              <h2>Room Active on BidLock Coordinator</h2>
               <p>
-                Your Seller Bond of <strong>{formatCkb(sellerBondCkb)}</strong> is locked in UI simulation mode. Share this room in Discord or Telegram to start receiving zero-gas bids.
+                Your mock Seller Bond of <strong>{formatCkb(sellerBondCkb)}</strong> is accepted by the backend. The room is stored in Neon and ready for demo bids.
               </p>
               <div className="wizard-nav-actions">
-                <Link className="button button-primary" href="/rooms">
-                  View Room Directory <Icon name="arrow-right" size={16} />
+                <Link className="button button-primary" href={createdAuctionId ? `/rooms/${createdAuctionId}` : '/rooms'}>
+                  View Your Room <Icon name="arrow-right" size={16} />
                 </Link>
                 <button
                   type="button"
@@ -78,6 +114,8 @@ export function CreateRoomWizard() {
                   onClick={() => {
                     setLaunched(false);
                     setStep(1);
+                    setCreatedAuctionId(null);
+                    setBondInvoice(null);
                   }}
                 >
                   Create Another Draft
@@ -169,8 +207,13 @@ export function CreateRoomWizard() {
                     Required Bond: <strong>{formatCkb(sellerBondCkb)}</strong> (5% of reserve, min 300 CKB). Automatically released upon CKB L1 settlement.
                   </p>
                   <div className="sheet-hash-box">
-                    fibt1{sellerBondCkb}u1pjsellerbondpreview000999888777666555444333222111
+                    {bondInvoice?.paymentRequest ?? 'Create the room to generate a mock Fiber invoice.'}
                   </div>
+                  {bondInvoice && (
+                    <button type="button" className="button button-primary" disabled={busy} onClick={handleAcceptBond}>
+                      Simulate Bond Payment
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -185,11 +228,12 @@ export function CreateRoomWizard() {
                     Continue <Icon name="arrow-right" size={16} />
                   </button>
                 ) : (
-                  <button type="button" className="button button-primary" onClick={() => setLaunched(true)}>
-                    Simulate Lock Bond & Publish <Icon name="lock" size={16} />
+                  !bondInvoice && <button type="button" className="button button-primary" disabled={busy} onClick={handleCreateRoom}>
+                    {busy ? 'Creating Room...' : 'Create Room & Generate Bond Invoice'} <Icon name="lock" size={16} />
                   </button>
                 )}
               </div>
+              {error && <p role="alert">{error}</p>}
             </div>
           )}
         </div>
