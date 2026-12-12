@@ -313,13 +313,20 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    max-width: min(220px, 42vw);
     padding: 9px 15px;
     color: var(--inverse-ink);
     background: var(--inverse-surface);
     border-radius: 999px;
     font-size: 0.74rem;
     font-weight: 750;
+    white-space: nowrap;
+    overflow: hidden;
     transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+  }
+  .header-cta span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .header-cta:hover { color: var(--inverse-ink); background: var(--violet); transform: translateY(-1px); }
   .nav-toggle { display: none; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--inverse-surface); color: var(--inverse-ink); }
