@@ -18,6 +18,10 @@ function signInMessage(walletAddress: string, nonce: string, origin: string) {
   return `Sign in to BidLock\nOrigin: ${origin}\nWallet: ${walletAddress}\nNonce: ${nonce}`;
 }
 
+function appOrigin(corsOrigin: string) {
+  return corsOrigin.split(',')[0]?.trim() || 'http://localhost:3000';
+}
+
 function sameWalletAddress(left: string, right: string): boolean {
   if (/^0x[0-9a-fA-F]{40}$/.test(left) && /^0x[0-9a-fA-F]{40}$/.test(right)) {
     return left.toLowerCase() === right.toLowerCase();
@@ -98,7 +102,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       ON CONFLICT (wallet_address) DO UPDATE SET
         auth_nonce_hash = EXCLUDED.auth_nonce_hash,
         auth_nonce_expires_at = EXCLUDED.auth_nonce_expires_at`, [walletAddress, nonceHash]);
-    return { nonce, message: signInMessage(walletAddress, nonce, config.corsOrigin), expiresInSeconds: 300 };
+    return { nonce, message: signInMessage(walletAddress, nonce, appOrigin(config.corsOrigin)), expiresInSeconds: 300 };
   });
 
   app.post('/api/auth/verify', async (request) => {
@@ -108,7 +112,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     if (!sameWalletAddress(await signatureAddress(body.signature.identity, body.signature.signType, body.walletAddress), body.walletAddress)) {
       throw new ApiError(401, 'Signature identity does not match wallet');
     }
-    const message = signInMessage(body.walletAddress, body.nonce, config.corsOrigin);
+    const message = signInMessage(body.walletAddress, body.nonce, appOrigin(config.corsOrigin));
     let valid = false;
     try {
       valid = await ccc.Signer.verifyMessage(message,
@@ -452,12 +456,14 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     });
   }
 
+  const confirmInvoice = async (request: Parameters<typeof userId>[0]) => {
+    const actorId = await userId(request);
+    const { paymentHash } = invoiceParams.parse(request.params);
+    return acceptInvoice(paymentHash, actorId);
+  };
+  app.post('/api/invoices/:paymentHash/accept', confirmInvoice);
   if (config.devMode && ['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
-    app.post('/api/dev/invoices/:paymentHash/accept', async (request) => {
-      const actorId = await userId(request);
-      const { paymentHash } = invoiceParams.parse(request.params);
-      return acceptInvoice(paymentHash, actorId);
-    });
+    app.post('/api/dev/invoices/:paymentHash/accept', confirmInvoice);
   }
 
   app.get('/ws/auctions/:id', { websocket: true }, (socket, request) => {

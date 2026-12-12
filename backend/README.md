@@ -39,7 +39,7 @@ npm run dev
 
 The web UI uses `NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:4000` by default. Run `npm run dev` separately from the repository root for the UI. The wallet modal offers CCC wallet signing through `/api/auth/nonce` and `/api/auth/verify`. Demo identities use `/api/auth/dev-login`, which is registered only in development on a loopback host.
 
-Useful endpoints: `GET /api/health`, `POST /api/auth/nonce`, `POST /api/auth/verify`, `GET /api/auctions`, `GET /api/auctions/:id`, `POST /api/auctions`, `POST /api/auctions/:id/bids`, `GET /api/dashboard/me`, `POST /api/dev/invoices/:paymentHash/accept`, `GET /api/bids/me`, `GET /api/invoices/:paymentHash/status`, and `WS /ws/auctions/:id`. Protected routes require a bearer JWT.
+Useful endpoints: `GET /api/health`, `POST /api/auth/nonce`, `POST /api/auth/verify`, `GET /api/auctions`, `GET /api/auctions/:id`, `POST /api/auctions`, `POST /api/auctions/:id/bids`, `GET /api/dashboard/me`, `POST /api/invoices/:paymentHash/accept`, `GET /api/bids/me`, `GET /api/invoices/:paymentHash/status`, and `WS /ws/auctions/:id`. Protected routes require a bearer JWT. `POST /api/dev/invoices/:paymentHash/accept` remains as a local-only alias for tests.
 
 `/api/auth/verify` accepts `{ walletAddress, nonce, signature }`, where `signature` is the CCC `signMessage` result. The signed message is returned by `/api/auth/nonce`; it includes the configured `CORS_ORIGIN` and a 5-minute nonce. Nonces are consumed once.
 

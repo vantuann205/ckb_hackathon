@@ -1,4 +1,11 @@
-export const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://127.0.0.1:4000';
+function resolveBackendUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_BACKEND_URL?.replace(/\/$/, '');
+  if (configured) return configured;
+  if (typeof window !== 'undefined') return '';
+  return 'http://127.0.0.1:4000';
+}
+
+export const BACKEND_URL = resolveBackendUrl();
 
 export type ApiAuction = {
   id: string; sellerId: string; title: string; description: string;
@@ -46,5 +53,8 @@ export function shannonsToCkb(amount: string): number {
 }
 
 export function wsUrl(auctionId: string): string {
-  return `${BACKEND_URL.replace(/^http/, 'ws')}/ws/auctions/${auctionId}`;
+  const origin = BACKEND_URL || (typeof window === 'undefined'
+    ? 'http://127.0.0.1:4000'
+    : window.location.origin);
+  return `${origin.replace(/^http/, 'ws')}/ws/auctions/${auctionId}`;
 }
