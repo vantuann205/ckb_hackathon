@@ -9,6 +9,8 @@ import { Footer } from './Footer';
 import { WalletModal } from './WalletModal';
 import { GlobalEffects } from './GlobalEffects';
 
+const SESSION_KEY = 'bidlock-session';
+
 interface WalletContextValue {
   connectedAddress: string | null;
   connectedProvider: string | null;
@@ -29,8 +31,20 @@ export function useWallet() {
   return useContext(WalletContext);
 }
 
+async function readSignerAddress(signer: { getInternalAddress: () => Promise<string>; getRecommendedAddress?: () => Promise<string> }) {
+  if (typeof signer.getRecommendedAddress === 'function') {
+    const recommended = await signer.getRecommendedAddress();
+    if (recommended) return recommended;
+  }
+  return signer.getInternalAddress();
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
-  return <ccc.Provider name="BidLock" icon="/favicon.svg"><AppShellInner>{children}</AppShellInner></ccc.Provider>;
+  return (
+    <ccc.Provider name="BidLock" icon="/favicon.svg">
+      <AppShellInner>{children}</AppShellInner>
+    </ccc.Provider>
+  );
 }
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
@@ -41,47 +55,79 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const [connectedProvider, setConnectedProvider] = useState<string | null>(null);
   const [apiToken, setApiToken] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [walletMode, setWalletMode] = useState<'demo' | 'real' | null>(null);
+  const [walletMode, setWalletMode] = useState<'real' | null>(null);
   const attemptedAddress = useRef<string | null>(null);
+  const restored = useRef(false);
 
   useEffect(() => {
-    if (walletMode !== 'demo' || !connectedAddress) return;
-    let cancelled = false;
-    api<{ token: string }>('/api/auth/dev-login', {
-      method: 'POST', body: { walletAddress: connectedAddress },
-    }).then((result) => {
-      if (!cancelled) { setApiToken(result.token); setAuthError(null); }
-    }).catch((error: Error) => {
-      if (!cancelled) { setApiToken(null); setAuthError(error.message); }
-    });
-    return () => { cancelled = true; };
-  }, [connectedAddress, walletMode]);
+    if (restored.current) return;
+    restored.current = true;
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { address?: string; provider?: string; token?: string };
+      if (!saved.address || !saved.token) return;
+      setConnectedAddress(saved.address);
+      setConnectedProvider(saved.provider ?? 'CKB wallet');
+      setApiToken(saved.token);
+      attemptedAddress.current = saved.address;
+    } catch {
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!connectedAddress || !apiToken) return;
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ address: connectedAddress, provider: connectedProvider, token: apiToken }),
+    );
+  }, [connectedAddress, connectedProvider, apiToken]);
 
   useEffect(() => {
     if (walletMode !== 'real' || !signer) return;
     let cancelled = false;
     (async () => {
       try {
-        const address = await signer.getInternalAddress();
-        if (cancelled || attemptedAddress.current === address) return;
-        attemptedAddress.current = address;
+        const address = await readSignerAddress(signer);
+        if (cancelled) return;
         setConnectedAddress(address);
         setConnectedProvider(wallet?.name ?? 'CCC wallet');
+        if (attemptedAddress.current === address && apiToken) return;
+        attemptedAddress.current = address;
         setApiToken(null);
         const challenge = await api<{ nonce: string; message: string }>('/api/auth/nonce', {
-          method: 'POST', body: { walletAddress: address },
+          method: 'POST',
+          body: { walletAddress: address },
         });
         const signature = await signer.signMessage(challenge.message);
         const verified = await api<{ token: string }>('/api/auth/verify', {
-          method: 'POST', body: { walletAddress: address, nonce: challenge.nonce, signature },
+          method: 'POST',
+          body: { walletAddress: address, nonce: challenge.nonce, signature },
         });
-        if (!cancelled) { setApiToken(verified.token); setAuthError(null); }
+        if (!cancelled) {
+          setApiToken(verified.token);
+          setAuthError(null);
+        }
       } catch (error) {
         if (!cancelled) setAuthError(error instanceof Error ? error.message : 'Wallet verification failed');
       }
     })();
-    return () => { cancelled = true; };
-  }, [walletMode, signer, wallet?.name]);
+    return () => {
+      cancelled = true;
+    };
+  }, [walletMode, signer, wallet?.name, apiToken]);
+
+  const clearSession = () => {
+    if (walletMode === 'real') disconnectCcc();
+    setWalletMode(null);
+    setConnectedAddress(null);
+    setConnectedProvider(null);
+    setApiToken(null);
+    setAuthError(null);
+    attemptedAddress.current = null;
+    sessionStorage.removeItem(SESSION_KEY);
+  };
 
   return (
     <WalletContext.Provider
@@ -109,29 +155,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         isOpen={walletOpen}
         connectedAddress={connectedAddress}
         connectedProvider={connectedProvider}
+        authError={authError}
+        signingIn={Boolean(connectedAddress && !apiToken && !authError)}
         onClose={() => setWalletOpen(false)}
-        onConnect={(address, provider) => {
-          setWalletMode('demo');
-          setConnectedAddress(address);
-          setConnectedProvider(provider);
-          setApiToken(null);
-        }}
         onOpenRealWallet={() => {
           setWalletMode('real');
-          setConnectedAddress(null);
+          setAuthError(null);
           setApiToken(null);
           attemptedAddress.current = null;
           setWalletOpen(false);
           openCcc();
         }}
-        onDisconnect={() => {
-          if (walletMode === 'real') disconnectCcc();
-          setWalletMode(null);
-          setConnectedAddress(null);
-          setConnectedProvider(null);
-          setApiToken(null);
-          attemptedAddress.current = null;
-        }}
+        onDisconnect={clearSession}
       />
     </WalletContext.Provider>
   );

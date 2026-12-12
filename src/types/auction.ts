@@ -44,14 +44,6 @@ export interface AuctionRoom {
   bids: HoldInvoiceBid[];
 }
 
-export interface WalletProviderOption {
-  id: 'joyid' | 'metamask-ckb' | 'okx' | 'fiber-rpc';
-  name: string;
-  tag: string;
-  description: string;
-  mockAddress: string;
-}
-
 export interface FeeBreakdown {
   winningBidUsd: number;
   grossFeeUsd: number;

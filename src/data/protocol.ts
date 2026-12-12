@@ -1,5 +1,3 @@
-import type { WalletProviderOption } from '@/types/auction';
-
 export const PROOF_POINTS = [
   { value: '0 CKB', label: 'L1 gas per off-chain bid' },
   { value: '<50ms', label: 'Instant outbid liquidity release' },
@@ -103,37 +101,6 @@ export const PMF_TARGETS = [
   { metric: 'Winner Settlement Rate', target: '> 90%', note: 'Won auctions settled within SLA' },
   { metric: 'Repeat Weekly Rooms', target: '> 40%', note: 'Hosts opening 2+ rooms/week' },
   { metric: 'Outbid Liquidity Reuse', target: '> 35%', note: 'Re-bid within 24h after refund' },
-];
-
-export const WALLET_OPTIONS: WalletProviderOption[] = [
-  {
-    id: 'joyid',
-    name: 'JoyID Passkey',
-    tag: 'Recommended',
-    description: 'Biometric CKB L1 & CoTA/Spore passkey signer with zero seed phrase friction.',
-    mockAddress: 'ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq2f8k9a',
-  },
-  {
-    id: 'metamask-ckb',
-    name: 'MetaMask via @ckb-ccc/core',
-    tag: 'EVM Bridge',
-    description: 'Sign CKB transactions and room anchor proofs through CCC wallet adapter.',
-    mockAddress: 'ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq9m4p2c',
-  },
-  {
-    id: 'okx',
-    name: 'OKX Web3 Wallet',
-    tag: 'Multi-Chain',
-    description: 'Connect CKB address directly for seller bond verification and L1 claims.',
-    mockAddress: 'ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq7x1r5e',
-  },
-  {
-    id: 'fiber-rpc',
-    name: 'Fiber Local Node RPC',
-    tag: 'Channel Native',
-    description: 'Pair local Fiber node pubkey for direct zero-hop hold invoice settlement.',
-    mockAddress: 'fibt1node0peer7742coordinator9a8b1c2d3e4f5',
-  },
 ];
 
 export const COORDINATOR_PEER_URI = 'fiber://bidlock-coord.testnet.ckb.dev:8228';
