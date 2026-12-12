@@ -33,7 +33,7 @@ export function LaunchCtaSection() {
           <em>in 60 seconds.</em>
         </h2>
         <p>
-          Preview the complete seller room setup wizard, lock a mock Fiber bond, and test instant outbid cancellation across active auction rooms.
+          Open the seller room wizard, lock a Fiber seller bond, and run instant outbid cancellation across live auction rooms.
         </p>
         <div className="contact-actions">
           <Link className="button button-light" href="/create">

@@ -53,7 +53,7 @@ export function CreateRoomWizard() {
     if (!bondInvoice || !apiToken) return;
     setBusy(true); setError(null);
     try {
-      await api(`/api/dev/invoices/${bondInvoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
+      await api(`/api/invoices/${bondInvoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
       setLaunched(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not confirm bond'); }
     finally { setBusy(false); }
@@ -71,7 +71,7 @@ export function CreateRoomWizard() {
           </h1>
         </div>
         <p>
-          Configure asset verification, reserve parameters, and optional featured discovery boost before locking a mock Seller Bond Hold Invoice.
+          Configure asset verification, reserve parameters, and optional featured discovery boost before locking a Seller Bond Hold Invoice.
         </p>
       </div>
 
@@ -102,7 +102,7 @@ export function CreateRoomWizard() {
               </span>
               <h2>Room Active on BidLock Coordinator</h2>
               <p>
-                Your mock Seller Bond of <strong>{formatCkb(sellerBondCkb)}</strong> is accepted by the backend. The room is stored in Neon and ready for demo bids.
+                Your Seller Bond of <strong>{formatCkb(sellerBondCkb)}</strong> is accepted by the coordinator. The room is stored in Neon and ready for bids.
               </p>
               <div className="wizard-nav-actions">
                 <Link className="button button-primary" href={createdAuctionId ? `/rooms/${createdAuctionId}` : '/rooms'}>
@@ -207,11 +207,11 @@ export function CreateRoomWizard() {
                     Required Bond: <strong>{formatCkb(sellerBondCkb)}</strong> (5% of reserve, min 300 CKB). Automatically released upon CKB L1 settlement.
                   </p>
                   <div className="sheet-hash-box">
-                    {bondInvoice?.paymentRequest ?? 'Create the room to generate a mock Fiber invoice.'}
+                    {bondInvoice?.paymentRequest ?? 'Create the room to generate a Fiber hold invoice.'}
                   </div>
                   {bondInvoice && (
                     <button type="button" className="button button-primary" disabled={busy} onClick={handleAcceptBond}>
-                      Simulate Bond Payment
+                      Confirm Bond Payment
                     </button>
                   )}
                 </div>

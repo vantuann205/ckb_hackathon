@@ -133,7 +133,10 @@ export function RoomDirectoryClient() {
       </div>
 
       <div className="section-intro compact"><div><span className="section-kicker">Neon Database</span><h2>Live Backend Rooms</h2></div></div>
-      {apiError && <p role="alert">Backend unavailable: {apiError}</p>}
+      {apiError && <p role="alert">Coordinator unavailable: {apiError}</p>}
+      {!apiError && visibleApiRooms.length === 0 && (
+        <p>No coordinator rooms yet. Create one after connecting a CKB wallet.</p>
+      )}
       <div className="directory-grid">
         {visibleApiRooms.map((room) => (
           <article key={room.id} className="directory-card accent-teal" data-reveal>

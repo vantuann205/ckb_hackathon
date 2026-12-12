@@ -4,7 +4,7 @@ import { SellerDashboardClient } from '@/components/dashboard/SellerDashboardCli
 
 export const metadata: Metadata = {
   title: 'Seller Dashboard — BidLock',
-  description: 'Manage your BidLock rooms and inspect mock settlement results.',
+  description: 'Manage your BidLock rooms and inspect coordinator settlement results.',
 };
 
 export default function DashboardPage() {

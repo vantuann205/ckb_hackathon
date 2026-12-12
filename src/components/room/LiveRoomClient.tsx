@@ -82,7 +82,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     if (!invoice || !apiToken) return;
     setBusy(true); setError(null);
     try {
-      await api(`/api/dev/invoices/${invoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
+      await api(`/api/invoices/${invoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
       setInvoice(null);
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not accept invoice'); }
@@ -100,7 +100,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
 
   return <section className="section shell room-detail-section">
     <div className="section-intro compact">
-      <div><span className="section-kicker">Neon · Mock Fiber</span><h1>{room.title}</h1></div>
+      <div><span className="section-kicker">Live Coordinator</span><h1>{room.title}</h1></div>
       <p>{room.description}</p>
     </div>
     <div className="room-detail-grid">
@@ -117,17 +117,17 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
             <div className="bid-input-wrap"><input id="live-bid-input" type="number" min={minimum} step={increment}
               value={bidCkb} onChange={(event) => setBidCkb(Number(event.target.value))} /><span>CKB</span></div>
             <div className="bid-console-actions"><button type="button" className="button button-primary" disabled={busy} onClick={placeBid}>
-              {busy ? 'Working...' : 'Generate Mock Hold Invoice'}
-            </button>{!connectedAddress && <button type="button" className="button button-ghost" onClick={openWalletModal}>Connect Demo Wallet</button>}</div>
+              {busy ? 'Working...' : 'Lock Bid via Hold Invoice'}
+            </button>{!connectedAddress && <button type="button" className="button button-ghost" onClick={openWalletModal}>Connect Wallet</button>}</div>
           </div>}
-          {invoice && <div className="hold-invoice-sheet"><strong>Mock Fiber Invoice</strong>
+          {invoice && <div className="hold-invoice-sheet"><strong>Fiber Hold Invoice</strong>
             <p>Payment must be accepted before {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()}.</p>
             <div className="sheet-hash-box">{invoice.paymentRequest}</div>
-            <button type="button" className="button button-primary" disabled={busy} onClick={acceptBid}>Simulate Hold Payment</button>
+            <button type="button" className="button button-primary" disabled={busy} onClick={acceptBid}>Confirm Hold Payment</button>
           </div>}
           {error && <p role="alert">{error}</p>}
         </div>
-        {room.settlementTxHash && <div className="bid-console-card"><span className="section-kicker">Mock Settlement Proof</span>
+        {room.settlementTxHash && <div className="bid-console-card"><span className="section-kicker">Settlement Proof</span>
           <div className="sheet-hash-box">{room.settlementTxHash}</div></div>}
       </div>
       <div className="room-detail-right"><div className="bid-console-card"><span className="section-kicker">Bid Stream</span>
