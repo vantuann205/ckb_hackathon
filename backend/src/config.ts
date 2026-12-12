@@ -16,8 +16,9 @@ export function getConfig() {
     jwtSecret,
     encryptionKey: Buffer.from(key, 'hex'),
     port: Number(process.env.PORT ?? 4000),
-    host: process.env.HOST ?? '127.0.0.1',
-    corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:3000,https://bidlock.dpaii.id.vn',
+    host: process.env.HOST ?? (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
+    corsOrigin: process.env.CORS_ORIGIN
+      ?? 'http://localhost:3000,https://bidlock.dpaii.id.vn,https://bidlock-ckb.vercel.app,https://bidlock-three.vercel.app',
     webhookSecret: process.env.FIBER_WEBHOOK_SECRET,
     devMode: process.env.NODE_ENV !== 'production',
   };

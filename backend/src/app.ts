@@ -21,7 +21,7 @@ export async function createApp(pool: pg.Pool, config: AppConfig) {
   const events = new RoomEvents();
   const holdAdapter = new MockHoldInvoiceAdapter(pool, config.encryptionKey);
   const settlementAdapter = new MockSettlementAdapter();
-  const app = Fastify({ logger: true });
+  const app = Fastify({ logger: true, trustProxy: true });
   const corsOrigins = config.corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
   await app.register(cors, { origin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins });
   await app.register(jwt, { secret: config.jwtSecret });
