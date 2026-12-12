@@ -8,9 +8,17 @@ import { ThemeScript } from '@/components/ThemeScript';
 import { AppShell } from '@/components/AppShell';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://bidlock.dpaii.id.vn'),
   title: 'BidLock — Real-Time Fiber Hold-Invoice Auctions on CKB',
   description:
     'Live Web3 auction rooms powered by Fiber Network Hold Invoices and settled cleanly on Nervos CKB L1. Zero L1 gas per bid and instant outbid refunds.',
+  openGraph: {
+    title: 'BidLock — Real-Time Fiber Hold-Invoice Auctions on CKB',
+    description:
+      'Live Web3 auction rooms powered by Fiber Network Hold Invoices and settled cleanly on Nervos CKB L1. Zero L1 gas per bid and instant outbid refunds.',
+    url: 'https://bidlock.dpaii.id.vn',
+    siteName: 'BidLock',
+  },
   icons: {
     icon: '/favicon.svg',
   },
