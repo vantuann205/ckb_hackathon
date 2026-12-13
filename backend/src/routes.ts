@@ -11,6 +11,7 @@ import type { IHoldInvoiceAdapter } from './adapters/interfaces.js';
 type Config = {
   devMode: boolean; host: string; corsOrigin: string; webhookSecret?: string;
   fiberMode?: 'rpc' | 'mock'; settlementMode?: 'ckb' | 'mock'; cronSecret?: string;
+  buyerFiberRpcUrl?: string; buyerFiberRpcToken?: string;
 };
 type Row = Record<string, unknown>;
 
@@ -93,7 +94,12 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
   holdAdapter: IHoldInvoiceAdapter, runWorkers?: () => Promise<void>) {
   app.get('/api/health', async () => {
     await pool.query('SELECT 1');
-    return { ok: true, fiber: config.fiberMode ?? 'mock', settlement: config.settlementMode ?? 'mock' };
+    return {
+      ok: true,
+      fiber: config.fiberMode ?? 'mock',
+      settlement: config.settlementMode ?? 'mock',
+      buyerFiber: Boolean(config.buyerFiberRpcUrl),
+    };
   });
 
   app.post('/api/jobs/tick', async (request) => {
@@ -327,7 +333,17 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     if (!result.rowCount) throw new ApiError(404, 'Invoice not found');
     const row = result.rows[0];
     if (row.seller_id !== actorId && row.bidder_id !== actorId) throw new ApiError(403, 'Forbidden');
-    return { paymentHash: row.payment_hash, status: row.status,
+    let status = String(row.status);
+    if (status === 'OPEN' && config.fiberMode === 'rpc') {
+      const liveStatus = await holdAdapter.getInvoiceStatus(paymentHash);
+      if (liveStatus === 'ACCEPTED' || liveStatus === 'SETTLED') {
+        await acceptInvoice(paymentHash);
+        status = 'ACCEPTED';
+      } else if (liveStatus === 'CANCELLED' || liveStatus === 'EXPIRED') {
+        status = liveStatus;
+      }
+    }
+    return { paymentHash: row.payment_hash, status,
       paymentDeadlineAt: row.payment_deadline_at, holdExpiresAt: row.hold_expires_at };
   });
 
@@ -475,11 +491,77 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
   const confirmInvoice = async (request: Parameters<typeof userId>[0]) => {
     const actorId = await userId(request);
     const { paymentHash } = invoiceParams.parse(request.params);
+    if (config.fiberMode === 'rpc') {
+      const liveStatus = await holdAdapter.getInvoiceStatus(paymentHash);
+      if (liveStatus !== 'ACCEPTED' && liveStatus !== 'SETTLED') {
+        throw new ApiError(409, `Fiber invoice is not paid yet (node status: ${liveStatus ?? 'OPEN'}). Pay the fibt1 invoice via a Fiber node/wallet first.`);
+      }
+    }
     return acceptInvoice(paymentHash, actorId);
   };
   app.post('/api/invoices/:paymentHash/accept', confirmInvoice);
+
+  app.post('/api/invoices/:paymentHash/pay-testnet-buyer', async (request) => {
+    if (!config.buyerFiberRpcUrl) {
+      throw new ApiError(404, 'Testnet buyer Fiber node is not configured');
+    }
+    const actorId = await userId(request);
+    const { paymentHash } = invoiceParams.parse(request.params);
+    const result = await pool.query<Row>(`
+      SELECT i.status, i.payment_request, i.payment_deadline_at,
+        a.seller_id, b.bidder_id
+      FROM hold_invoices i
+      LEFT JOIN auctions a ON a.id = i.seller_bond_auction_id
+      LEFT JOIN bids b ON b.id = i.bid_id
+      WHERE i.payment_hash = $1`, [paymentHash]);
+    if (!result.rowCount) throw new ApiError(404, 'Invoice not found');
+    const row = result.rows[0];
+    if (row.seller_id !== actorId && row.bidder_id !== actorId) throw new ApiError(403, 'Invoice owner only');
+    if (row.status !== 'OPEN') throw new ApiError(409, `Invoice is already ${String(row.status).toLowerCase()}`);
+    if (new Date(String(row.payment_deadline_at)) <= new Date()) throw new ApiError(409, 'Payment deadline passed');
+
+    const rpcResp = await fetch(config.buyerFiberRpcUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(config.buyerFiberRpcToken ? { authorization: `Bearer ${config.buyerFiberRpcToken}` } : {}),
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'send_payment',
+        params: [{ invoice: String(row.payment_request) }],
+      }),
+    });
+    const payload = await rpcResp.json() as { result?: unknown; error?: { code?: number; message?: string } };
+    if (!rpcResp.ok) throw new ApiError(502, `Buyer Fiber node HTTP ${rpcResp.status}`);
+    if (payload.error && !/already|duplicate/i.test(payload.error.message ?? '')) {
+      throw new ApiError(502, `Buyer Fiber node error: ${payload.error.message ?? 'unknown error'}`);
+    }
+
+    let confirmed = false;
+    for (let i = 0; i < 16; i++) {
+      const liveStatus = await holdAdapter.getInvoiceStatus(paymentHash);
+      if (liveStatus === 'ACCEPTED' || liveStatus === 'SETTLED') {
+        confirmed = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    if (!confirmed) {
+      throw new ApiError(504, 'Buyer Fiber payment sent but not yet confirmed Received on coordinator node; click Verify in a moment.');
+    }
+
+    const accepted = await acceptInvoice(paymentHash, actorId);
+    return { paid: true, paymentHash, fiberStatus: 'Received', ...accepted };
+  });
+
   if (config.devMode && ['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
-    app.post('/api/dev/invoices/:paymentHash/accept', confirmInvoice);
+    app.post('/api/dev/invoices/:paymentHash/accept', async (request) => {
+      const actorId = await userId(request);
+      const { paymentHash } = invoiceParams.parse(request.params);
+      return acceptInvoice(paymentHash, actorId);
+    });
   }
 
   app.get('/ws/auctions/:id', { websocket: true }, (socket, request) => {

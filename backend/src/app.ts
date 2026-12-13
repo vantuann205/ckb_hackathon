@@ -19,6 +19,8 @@ export type AppConfig = {
   webhookSecret?: string;
   fiberRpcUrl?: string;
   fiberRpcToken?: string;
+  buyerFiberRpcUrl?: string;
+  buyerFiberRpcToken?: string;
   fiberCurrency?: 'Fibt' | 'Fibb' | 'Fibd';
   ckbPrivateKey?: string;
   ckbNetwork?: 'testnet' | 'mainnet';

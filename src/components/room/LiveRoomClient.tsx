@@ -78,6 +78,17 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     finally { setBusy(false); }
   };
 
+  const payWithBuyerNode = async () => {
+    if (!invoice || !apiToken) return;
+    setBusy(true); setError(null);
+    try {
+      await api(`/api/invoices/${invoice.paymentHash}/pay-testnet-buyer`, { method: 'POST', token: apiToken });
+      setInvoice(null);
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not pay invoice via Fiber node'); }
+    finally { setBusy(false); }
+  };
+
   const acceptBid = async () => {
     if (!invoice || !apiToken) return;
     setBusy(true); setError(null);
@@ -123,12 +134,25 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
           {invoice && <div className="hold-invoice-sheet"><strong>Fiber Hold Invoice</strong>
             <p>Payment must be accepted before {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()}.</p>
             <div className="sheet-hash-box">{invoice.paymentRequest}</div>
-            <button type="button" className="button button-primary" disabled={busy} onClick={acceptBid}>Confirm Hold Payment</button>
+            <div className="bid-console-actions">
+              <button type="button" className="button button-primary" disabled={busy} onClick={payWithBuyerNode}>
+                {busy ? 'Paying via Fiber...' : 'Pay via Testnet Fiber Node (Instant L2)'}
+              </button>
+              <button type="button" className="button button-ghost" disabled={busy} onClick={acceptBid}>
+                Verify External Fiber Payment
+              </button>
+            </div>
           </div>}
           {error && <p role="alert">{error}</p>}
         </div>
         {room.settlementTxHash && <div className="bid-console-card"><span className="section-kicker">Settlement Proof</span>
-          <div className="sheet-hash-box">{room.settlementTxHash}</div></div>}
+          <div className="sheet-hash-box">
+            {room.settlementTxHash.startsWith('0x') ? (
+              <a href={`https://pudge.explorer.nervos.org/transaction/${room.settlementTxHash}`} target="_blank" rel="noreferrer">
+                {room.settlementTxHash}
+              </a>
+            ) : room.settlementTxHash}
+          </div></div>}
       </div>
       <div className="room-detail-right"><div className="bid-console-card"><span className="section-kicker">Bid Stream</span>
         <h2>{detail.bids.length} bids</h2>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { RoomCategory } from '@/types/auction';
 import { calculateFeeSplit, ckbToUsd, formatCkb, formatUsd } from '@/utils/format';
@@ -16,9 +16,9 @@ export function CreateRoomWizard() {
   const [title, setTitle] = useState('CKB Genesis Ranger Spore #108');
   const [category, setCategory] = useState<RoomCategory>('Spore NFT');
   const [assetId, setAssetId] = useState('0x7c9a...spore_dob_108');
-  const [reserveCkb, setReserveCkb] = useState(10000);
-  const [minIncrementCkb, setMinIncrementCkb] = useState(250);
-  const [durationHours, setDurationHours] = useState(24);
+  const [reserveCkb, setReserveCkb] = useState(1000);
+  const [minIncrementCkb, setMinIncrementCkb] = useState(100);
+  const [durationSeconds, setDurationSeconds] = useState(300);
   const [communityHost, setCommunityHost] = useState('CKB Collectors Guild (Discord)');
   const [featuredBoost, setFeaturedBoost] = useState(true);
   const [launched, setLaunched] = useState(false);
@@ -41,11 +41,36 @@ export function CreateRoomWizard() {
           category, assetReference: assetId, communityHost, featuredPinned: featuredBoost,
           reserveAmountShannons: ckbToShannons(reserveCkb),
           minIncrementShannons: ckbToShannons(minIncrementCkb),
-          durationSeconds: durationHours * 3600 },
+          durationSeconds },
       });
       setCreatedAuctionId(result.auction.id);
       setBondInvoice(result.invoice);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create room'); }
+    finally { setBusy(false); }
+  };
+
+  useEffect(() => {
+    if (!bondInvoice || launched || !apiToken) return;
+    const poll = window.setInterval(async () => {
+      try {
+        const res = await api<{ status: string }>(`/api/invoices/${bondInvoice.paymentHash}/status`, { token: apiToken });
+        if (res.status === 'ACCEPTED') {
+          setLaunched(true);
+        } else if (res.status === 'CANCELLED' || res.status === 'EXPIRED') {
+          setError(`Bond invoice ${res.status.toLowerCase()}.`);
+        }
+      } catch { /* manual verify and testnet buyer pay remain available */ }
+    }, 3000);
+    return () => window.clearInterval(poll);
+  }, [bondInvoice, launched, apiToken]);
+
+  const handlePayWithBuyerNode = async () => {
+    if (!bondInvoice || !apiToken) return;
+    setBusy(true); setError(null);
+    try {
+      await api(`/api/invoices/${bondInvoice.paymentHash}/pay-testnet-buyer`, { method: 'POST', token: apiToken });
+      setLaunched(true);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not pay bond via Fiber node'); }
     finally { setBusy(false); }
   };
 
@@ -153,7 +178,7 @@ export function CreateRoomWizard() {
                     <span>Reserve Price (CKB)</span>
                     <input
                       type="number"
-                      min={1000}
+                      min={500}
                       step={500}
                       value={reserveCkb}
                       onChange={(e) => setReserveCkb(Number(e.target.value))}
@@ -170,11 +195,12 @@ export function CreateRoomWizard() {
                     />
                   </label>
                   <label>
-                    <span>Auction Duration (Hours)</span>
-                    <select value={durationHours} onChange={(e) => setDurationHours(Number(e.target.value))}>
-                      <option value={6}>6 Hours (Flash Drop)</option>
-                      <option value={24}>24 Hours (Standard)</option>
-                      <option value={72}>72 Hours (Featured Lot)</option>
+                    <span>Auction Duration</span>
+                    <select value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value))}>
+                      <option value={300}>5 Minutes (Live Demo)</option>
+                      <option value={21600}>6 Hours (Flash Drop)</option>
+                      <option value={86400}>24 Hours (Standard)</option>
+                      <option value={259200}>72 Hours (Featured Lot)</option>
                     </select>
                   </label>
                 </div>
@@ -210,9 +236,14 @@ export function CreateRoomWizard() {
                     {bondInvoice?.paymentRequest ?? 'Create the room to generate a Fiber hold invoice.'}
                   </div>
                   {bondInvoice && (
-                    <button type="button" className="button button-primary" disabled={busy} onClick={handleAcceptBond}>
-                      Confirm Bond Payment
-                    </button>
+                    <div className="bid-console-actions">
+                      <button type="button" className="button button-primary" disabled={busy} onClick={handlePayWithBuyerNode}>
+                        {busy ? 'Paying via Fiber...' : 'Pay via Testnet Fiber Node (Instant L2)'}
+                      </button>
+                      <button type="button" className="button button-ghost" disabled={busy} onClick={handleAcceptBond}>
+                        Verify External Fiber Payment
+                      </button>
+                    </div>
                   )}
                 </div>
               )}

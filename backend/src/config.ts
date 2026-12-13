@@ -22,6 +22,8 @@ export function getConfig() {
     webhookSecret: process.env.FIBER_WEBHOOK_SECRET,
     fiberRpcUrl: process.env.FIBER_RPC_URL,
     fiberRpcToken: process.env.FIBER_RPC_TOKEN,
+    buyerFiberRpcUrl: process.env.BUYER_FIBER_RPC_URL,
+    buyerFiberRpcToken: process.env.BUYER_FIBER_RPC_TOKEN,
     fiberCurrency: (process.env.FIBER_CURRENCY === 'Fibb' || process.env.FIBER_CURRENCY === 'Fibd'
       ? process.env.FIBER_CURRENCY : 'Fibt') as 'Fibt' | 'Fibb' | 'Fibd',
     ckbPrivateKey: process.env.CKB_PRIVATE_KEY,
