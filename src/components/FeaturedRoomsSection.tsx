@@ -1,11 +1,46 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AUCTION_ROOMS } from '@/data/rooms';
+import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
+import { ckbToUsd, formatCkb, formatCountdown, formatUsd, shortenHash } from '@/utils/format';
 import { Icon } from './Icon';
-import { AuctionCardVisual } from './AuctionCardVisual';
+
+function remainingSeconds(endAt: string): number {
+  return Math.max(0, Math.floor((new Date(endAt).getTime() - Date.now()) / 1000));
+}
 
 export function FeaturedRoomsSection() {
-  const featured = AUCTION_ROOMS.slice(0, 3);
+  const [rooms, setRooms] = useState<ApiAuction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      api<{ auctions: ApiAuction[] }>('/api/auctions?limit=6')
+        .then((result) => {
+          if (!active) return;
+          const live = result.auctions
+            .filter((room) => room.status === 'ACTIVE' || room.status === 'SETTLING' || room.status === 'SETTLED')
+            .slice(0, 3);
+          setRooms(live);
+          setError(null);
+          setLoading(false);
+        })
+        .catch((cause: Error) => {
+          if (!active) return;
+          setError(cause.message);
+          setLoading(false);
+        });
+
+    void load();
+    const timer = window.setInterval(() => void load(), 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   return (
     <section className="section work-section shell" id="rooms" aria-labelledby="work-title">
@@ -19,40 +54,89 @@ export function FeaturedRoomsSection() {
           </h2>
         </div>
         <p>
-          Every bid locks a conditional Fiber hold invoice instead of trapping funds on Layer 1. Browse active rooms or enter a live console to inspect hold-invoice transitions.
+          Every bid locks a conditional Fiber hold invoice instead of trapping funds on Layer 1. Browse active rooms backed by Neon PostgreSQL or launch a live room directly.
         </p>
       </div>
 
-      <div className="work-list">
-        {featured.map((room) => (
-          <article key={room.slug} className={`work-card accent-${room.accent}`} data-reveal>
-            <Link className="work-card-link" href={`/rooms/${room.slug}`} aria-label={`Open room ${room.title}`} />
-            <div className="work-copy">
-              <div className="work-meta">
-                <span>{room.index}</span>
-                <span>{room.assetTypeTag}</span>
-              </div>
-              <h3>{room.title}</h3>
-              <p>{room.subtitle}</p>
-              <div className="work-tags">
-                {room.stack.slice(0, 4).map((tag) => (
-                  <span key={tag}>{tag}</span>
-                ))}
-              </div>
-              <div className="work-outcome">
-                <small>Room Snapshot</small>
-                <strong>{room.outcomeSummary}</strong>
-              </div>
-              <span className="work-link">
-                Enter Auction Room <Icon name="arrow-up-right" size={18} />
-              </span>
-            </div>
-            <div className="work-visual-wrap">
-              <AuctionCardVisual room={room} />
-            </div>
-          </article>
-        ))}
-      </div>
+      {loading && (
+        <div className="empty-rooms-state">
+          <p>Loading live auction rooms from coordinator...</p>
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="empty-rooms-state" role="alert">
+          <p>Coordinator unavailable: {error}</p>
+          <Link className="button button-primary" href="/create">
+            Launch First Live Room <Icon name="bolt" size={16} />
+          </Link>
+        </div>
+      )}
+
+      {!loading && !error && rooms.length === 0 && (
+        <div className="empty-rooms-state">
+          <p>No live auction rooms yet. Connect a CKB wallet and launch the first room on Fiber Testnet.</p>
+          <Link className="button button-primary" href="/create">
+            Launch First Live Room <Icon name="bolt" size={16} />
+          </Link>
+        </div>
+      )}
+
+      {rooms.length > 0 && (
+        <div className="work-list">
+          {rooms.map((room, idx) => {
+            const highestCkb = shannonsToCkb(room.highestAmountShannons);
+            const reserveCkb = shannonsToCkb(room.reserveAmountShannons);
+            const displayCkb = highestCkb > 0 ? highestCkb : reserveCkb;
+            const bondCkb = shannonsToCkb(room.sellerBondAmountShannons);
+            const secs = remainingSeconds(room.endAt);
+            const indexLabel = String(idx + 1).padStart(2, '0');
+
+            return (
+              <article key={room.id} className="work-card accent-teal" data-reveal>
+                <Link className="work-card-link" href={`/rooms/${room.id}`} aria-label={`Open room ${room.title}`} />
+                <div className="work-copy">
+                  <div className="work-meta">
+                    <span>{indexLabel}</span>
+                    <span>{room.category ?? 'Auction'}</span>
+                  </div>
+                  <h3>{room.title}</h3>
+                  <p>{room.description}</p>
+                  <div className="work-tags">
+                    <span>{room.status}</span>
+                    <span>{room.communityHost ?? 'Independent seller'}</span>
+                    <span>Bond {formatCkb(bondCkb)}</span>
+                    {room.featuredPinned && <span>Featured</span>}
+                  </div>
+                  <div className="work-outcome">
+                    <small>{highestCkb > 0 ? 'Current Highest Bid' : 'Reserve Price'}</small>
+                    <strong>
+                      {formatCkb(displayCkb)} ({formatUsd(ckbToUsd(displayCkb))})
+                    </strong>
+                  </div>
+                  <span className="work-link">
+                    Enter Auction Room <Icon name="arrow-up-right" size={18} />
+                  </span>
+                </div>
+                <div className="work-visual-wrap">
+                  <div className="project-visual visual-rag" aria-hidden="true">
+                    <div className="visual-head">
+                      <span>room/{shortenHash(room.id, 8, 4)}</span>
+                      <i>{room.status === 'SETTLED' ? 'SETTLED' : formatCountdown(secs)}</i>
+                    </div>
+                    <div className="rag-query">
+                      <span>
+                        {formatCkb(displayCkb)} ({formatUsd(ckbToUsd(displayCkb))})
+                      </span>
+                      <b>{formatCkb(bondCkb)} Bond</b>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

@@ -103,6 +103,6 @@ export const PMF_TARGETS = [
   { metric: 'Outbid Liquidity Reuse', target: '> 35%', note: 'Re-bid within 24h after refund' },
 ];
 
-export const COORDINATOR_PEER_URI = 'fiber://bidlock-coord.testnet.ckb.dev:8228';
+export const COORDINATOR_PEER_URI = 'fiber://turntable.proxy.rlwy.net:19821';
 export const VALIDATION_SHEET_URL =
   'https://docs.google.com/spreadsheets/d/1xlpbtiGfS-wyUy80cNxkBMIaCErA0DN-swiZmZxt9hA/edit?usp=drivesdk';

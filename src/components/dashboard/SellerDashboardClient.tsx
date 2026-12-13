@@ -39,7 +39,7 @@ export function SellerDashboardClient() {
         <div className="kpi-card"><small>Your Rooms</small><strong>{data.auctions.length}</strong></div>
         <div className="kpi-card"><small>Active Rooms</small><strong>{data.activeCount}</strong></div>
         <div className="kpi-card"><small>Settled Rooms</small><strong>{data.settledCount}</strong></div>
-        <div className="kpi-card is-accent"><small>Mock Settled Volume</small>
+        <div className="kpi-card is-accent"><small>Settled Volume</small>
           <strong>{formatCkb(shannonsToCkb(data.settledVolumeShannons))}</strong>
           <span>Calculated fee: {formatCkb(shannonsToCkb(data.feeShannons))}</span></div>
       </div>

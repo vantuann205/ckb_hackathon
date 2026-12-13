@@ -1,5 +1,6 @@
 import type { FeeBreakdown } from '@/types/auction';
-import { CKB_USD_RATE } from '@/data/rooms';
+
+export const CKB_USD_RATE = 0.012;
 
 export function formatCkb(amount: number): string {
   return `${new Intl.NumberFormat('en-US').format(Math.round(amount))} CKB`;
