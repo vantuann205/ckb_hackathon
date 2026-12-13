@@ -58,6 +58,6 @@ npm run db:migrate
 npm run dev
 ```
 
-Configure `backend/.env` as described in [backend/README.md](backend/README.md). The wallet modal uses CCC signed login only. Invoice and CKB settlement adapters still simulate payments until a Fiber node is wired. Newly created rooms appear in the **Live Backend Rooms** section of `/rooms`; the seller dashboard reads Neon. Original showcase rooms remain preview data.
+Configure `backend/.env` as described in [backend/README.md](backend/README.md). The wallet modal uses CCC signed login only. Set `FIBER_RPC_URL` and `CKB_PRIVATE_KEY` to leave mock adapters. Newly created rooms appear in the **Live Backend Rooms** section of `/rooms`; the seller dashboard reads Neon. Original showcase rooms remain preview data.
 
 Open [http://localhost:3000](http://localhost:3000) to explore the full UI.

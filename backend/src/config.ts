@@ -20,6 +20,13 @@ export function getConfig() {
     corsOrigin: process.env.CORS_ORIGIN
       ?? 'http://localhost:3000,https://bidlock.dpaii.id.vn,https://bidlock-ckb.vercel.app,https://bidlock-three.vercel.app',
     webhookSecret: process.env.FIBER_WEBHOOK_SECRET,
+    fiberRpcUrl: process.env.FIBER_RPC_URL,
+    fiberRpcToken: process.env.FIBER_RPC_TOKEN,
+    fiberCurrency: (process.env.FIBER_CURRENCY === 'Fibb' || process.env.FIBER_CURRENCY === 'Fibd'
+      ? process.env.FIBER_CURRENCY : 'Fibt') as 'Fibt' | 'Fibb' | 'Fibd',
+    ckbPrivateKey: process.env.CKB_PRIVATE_KEY,
+    ckbNetwork: process.env.CKB_NETWORK === 'mainnet' ? 'mainnet' as const : 'testnet' as const,
+    cronSecret: process.env.CRON_SECRET,
     devMode: process.env.NODE_ENV !== 'production',
   };
 }

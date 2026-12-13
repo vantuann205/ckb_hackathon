@@ -6,7 +6,7 @@ import type { IHoldInvoiceAdapter, ISettlementAdapter, InvoiceStatus } from './i
 export class MockHoldInvoiceAdapter implements IHoldInvoiceAdapter {
   constructor(private pool: pg.Pool, private encryptionKey: Buffer) {}
 
-  createHoldInvoice(amount: bigint, _memo: string, _expiresAt: Date) {
+  async createHoldInvoice(amount: bigint, _memo: string, _expiresAt: Date) {
     const invoice = makeMockInvoice(amount, this.encryptionKey);
     return { paymentHash: invoice.paymentHash, paymentRequest: invoice.paymentRequest,
       preimageCiphertext: invoice.encrypted };

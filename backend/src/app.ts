@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import websocket from '@fastify/websocket';
@@ -10,17 +10,39 @@ import { registerRoutes } from './routes.js';
 import { ApiError } from './utils.js';
 import { startWorkers } from './workers.js';
 import { MockHoldInvoiceAdapter, MockSettlementAdapter } from './adapters/mock.js';
+import { FiberHoldInvoiceAdapter } from './adapters/fiber.js';
+import { CkbSettlementAdapter } from './adapters/ckb.js';
 
 export type AppConfig = {
   jwtSecret: string; encryptionKey: Buffer; corsOrigin: string;
   devMode: boolean; host: string;
   webhookSecret?: string;
+  fiberRpcUrl?: string;
+  fiberRpcToken?: string;
+  fiberCurrency?: 'Fibt' | 'Fibb' | 'Fibd';
+  ckbPrivateKey?: string;
+  ckbNetwork?: 'testnet' | 'mainnet';
+  cronSecret?: string;
 };
 
-export async function createApp(pool: pg.Pool, config: AppConfig) {
+export type CoordinatorApp = FastifyInstance & {
+  runWorkers: () => Promise<void>;
+  fiberMode: 'rpc' | 'mock';
+  settlementMode: 'ckb' | 'mock';
+};
+
+export async function createApp(pool: pg.Pool, config: AppConfig): Promise<CoordinatorApp> {
   const events = new RoomEvents();
-  const holdAdapter = new MockHoldInvoiceAdapter(pool, config.encryptionKey);
-  const settlementAdapter = new MockSettlementAdapter();
+  const fiberMode = config.fiberRpcUrl ? 'rpc' : 'mock';
+  const settlementMode = config.ckbPrivateKey ? 'ckb' : 'mock';
+  const holdAdapter = config.fiberRpcUrl
+    ? new FiberHoldInvoiceAdapter(config.fiberRpcUrl, config.encryptionKey, {
+      token: config.fiberRpcToken, currency: config.fiberCurrency ?? 'Fibt',
+    })
+    : new MockHoldInvoiceAdapter(pool, config.encryptionKey);
+  const settlementAdapter = config.ckbPrivateKey
+    ? new CkbSettlementAdapter(config.ckbPrivateKey, config.ckbNetwork ?? 'testnet')
+    : new MockSettlementAdapter();
   const app = Fastify({ logger: true, trustProxy: true });
   const corsOrigins = config.corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
   await app.register(cors, { origin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins });
@@ -35,8 +57,12 @@ export async function createApp(pool: pg.Pool, config: AppConfig) {
     return reply.code(500).send({ error: 'Internal server error' });
   });
 
-  registerRoutes(app, pool, events, config, holdAdapter);
-  const stopWorkers = startWorkers(pool, events, holdAdapter, settlementAdapter);
-  app.addHook('onClose', async () => { await stopWorkers(); await pool.end(); });
-  return app;
+  const workers = startWorkers(pool, events, holdAdapter, settlementAdapter);
+  registerRoutes(app, pool, events, {
+    ...config,
+    fiberMode,
+    settlementMode,
+  }, holdAdapter, workers.tick);
+  app.addHook('onClose', async () => { await workers.stop(); await pool.end(); });
+  return Object.assign(app, { runWorkers: workers.tick, fiberMode, settlementMode }) as CoordinatorApp;
 }

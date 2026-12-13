@@ -22,14 +22,23 @@ export async function userId(request: FastifyRequest): Promise<string> {
   }
 }
 
-export function makeMockInvoice(amount: bigint, encryptionKey: Buffer) {
-  const preimage = randomBytes(32);
-  const paymentHash = createHash('sha256').update(preimage).digest('hex');
+export function encryptPreimage(preimage: Buffer, encryptionKey: Buffer) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', encryptionKey, iv);
   const ciphertext = Buffer.concat([cipher.update(preimage), cipher.final()]);
-  const encrypted = Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
-  return { paymentHash, paymentRequest: `mockfiber:${amount}:${paymentHash}`, encrypted };
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+}
+
+export function makeHoldSecret(encryptionKey: Buffer) {
+  const preimage = randomBytes(32);
+  const paymentHash = createHash('sha256').update(preimage).digest('hex');
+  return { preimage, paymentHash, encrypted: encryptPreimage(preimage, encryptionKey) };
+}
+
+export function makeMockInvoice(amount: bigint, encryptionKey: Buffer) {
+  const secret = makeHoldSecret(encryptionKey);
+  return { paymentHash: secret.paymentHash, paymentRequest: `mockfiber:${amount}:${secret.paymentHash}`,
+    encrypted: secret.encrypted };
 }
 
 export function decryptPreimage(encrypted: Buffer, key: Buffer): Buffer {

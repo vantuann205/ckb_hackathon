@@ -8,7 +8,10 @@ import { RoomEvents } from './events.js';
 import { amountSchema, ApiError, parseAmount, userId } from './utils.js';
 import type { IHoldInvoiceAdapter } from './adapters/interfaces.js';
 
-type Config = { devMode: boolean; host: string; corsOrigin: string; webhookSecret?: string };
+type Config = {
+  devMode: boolean; host: string; corsOrigin: string; webhookSecret?: string;
+  fiberMode?: 'rpc' | 'mock'; settlementMode?: 'ckb' | 'mock'; cronSecret?: string;
+};
 type Row = Record<string, unknown>;
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -74,22 +77,35 @@ async function insertInvoice(
   paymentDeadline: Date, holdExpiry: Date, adapter: IHoldInvoiceAdapter,
 ) {
   const memo = owner.auctionId ? `seller-bond:${owner.auctionId}` : `bid:${owner.bidId}`;
-  const mock = adapter.createHoldInvoice(amount, memo, holdExpiry);
+  const invoice = await adapter.createHoldInvoice(amount, memo, holdExpiry);
   const result = await client.query<Row>(`
     INSERT INTO hold_invoices (seller_bond_auction_id, bid_id, payment_hash,
       payment_request, preimage_ciphertext, amount_shannons, payment_deadline_at, hold_expires_at)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [owner.auctionId ?? null, owner.bidId ?? null, mock.paymentHash, mock.paymentRequest,
-      mock.preimageCiphertext, amount.toString(), paymentDeadline, holdExpiry]);
-  return { id: result.rows[0].id, paymentHash: mock.paymentHash,
-    paymentRequest: mock.paymentRequest, paymentDeadlineAt: paymentDeadline,
+    [owner.auctionId ?? null, owner.bidId ?? null, invoice.paymentHash, invoice.paymentRequest,
+      invoice.preimageCiphertext, amount.toString(), paymentDeadline, holdExpiry]);
+  return { id: result.rows[0].id, paymentHash: invoice.paymentHash,
+    paymentRequest: invoice.paymentRequest, paymentDeadlineAt: paymentDeadline,
     holdExpiresAt: holdExpiry };
 }
 
 export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: RoomEvents, config: Config,
-  holdAdapter: IHoldInvoiceAdapter) {
+  holdAdapter: IHoldInvoiceAdapter, runWorkers?: () => Promise<void>) {
   app.get('/api/health', async () => {
     await pool.query('SELECT 1');
+    return { ok: true, fiber: config.fiberMode ?? 'mock', settlement: config.settlementMode ?? 'mock' };
+  });
+
+  app.post('/api/jobs/tick', async (request) => {
+    if (config.cronSecret) {
+      const given = request.headers.authorization;
+      const expected = `Bearer ${config.cronSecret}`;
+      if (typeof given !== 'string' || given.length !== expected.length
+        || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+        throw new ApiError(401, 'Invalid cron secret');
+      }
+    }
+    await runWorkers?.();
     return { ok: true };
   });
 

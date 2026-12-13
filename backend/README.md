@@ -47,7 +47,7 @@ Set `FIBER_WEBHOOK_SECRET` to enable `POST /api/webhooks/fiber-invoice`. This is
 
 Run `npm run test:e2e` for an isolated in-memory PostgreSQL test of auth, webhook, mock auction lifecycle and failure states. It does not write to Neon. Run `npm run test:neon-concurrency` for a direct Neon row-lock check in a randomly named temporary schema that the script removes afterward. Run `npm run typecheck` to check TypeScript.
 
-The current mock adapter records invoice settlement and a `mock_` anchor hash; it does not move real funds or write to CKB. A Fiber node/bridge and production Fiber/CKB adapters remain future integrations. The seller dashboard now reads Neon; showcase rooms remain preview data. Referral payouts and Pro subscriptions are not implemented.
+Set `FIBER_RPC_URL` (and optional `FIBER_RPC_TOKEN`) to switch hold invoices to a Fiber node (`new_invoice` / `cancel_invoice` / `settle_invoice`). Set `CKB_PRIVATE_KEY` plus `CKB_NETWORK=testnet` to broadcast a tiny CKB L1 memo tx when an auction settles. Without those env vars the coordinator still uses mock invoices and `mock_` hashes. `GET /api/health` reports `{ fiber, settlement }` as `rpc`/`ckb` or `mock`. The seller dashboard reads Neon; showcase rooms remain preview data. Referral payouts and Pro subscriptions are not implemented.
 
 Dependency audit currently reports four high-severity advisories in the transitive `@joyid/common` / `abitype` / Zod dependency chain used by CCC. npm's suggested fix downgrades CCC across a major version, so this needs an upstream-compatible update before a production release.
 

@@ -186,7 +186,7 @@ async function processJob(pool: pg.Pool, events: RoomEvents,
     } else if (job.job_type === 'ANCHOR_L1') {
       if (!externalTxHash) throw new Error('Anchor result missing');
       await client.query('UPDATE auctions SET settlement_tx_hash = $1 WHERE id = $2', [externalTxHash, auctionId]);
-      eventType = 'RESULT_ANCHORED_MOCK';
+      eventType = 'RESULT_ANCHORED';
       payload = { txHash: externalTxHash };
     } else {
       throw new Error(`Unknown job type: ${job.job_type}`);
@@ -275,5 +275,8 @@ export function startWorkers(pool: pg.Pool, events: RoomEvents,
   };
   const timer = setInterval(() => void tick(), 1000);
   void tick();
-  return async () => { clearInterval(timer); await running; };
+  return {
+    tick,
+    stop: async () => { clearInterval(timer); await running; },
+  };
 }
