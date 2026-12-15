@@ -221,6 +221,7 @@ export function CreateRoomWizard() {
                   <label>
                     <span>Auction Duration</span>
                     <select value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value))}>
+                      <option value={90}>90 Seconds (Quick Test)</option>
                       <option value={300}>5 Minutes (Live Demo)</option>
                       <option value={21600}>6 Hours (Flash Drop)</option>
                       <option value={86400}>24 Hours (Standard)</option>

@@ -129,7 +129,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [walletMode, signer, wallet?.name, apiToken, signAttempt]);
 
   const clearSession = () => {
-    if (walletMode === 'real') disconnectCcc();
+    try {
+      disconnectCcc();
+    } catch {
+      // Ignore disconnect errors when clearing stale sessions
+    }
     setWalletMode(null);
     setConnectedAddress(null);
     setConnectedProvider(null);
