@@ -66,6 +66,18 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const placeBid = async () => {
     if (!connectedAddress) { openWalletModal(); return; }
     if (!apiToken) { setError(authError ?? 'Wallet login is still connecting.'); return; }
+    if (detail) {
+      const h = shannonsToCkb(detail.auction.highestAmountShannons);
+      const r = shannonsToCkb(detail.auction.reserveAmountShannons);
+      const inc = shannonsToCkb(detail.auction.minIncrementShannons);
+      const min = h ? Math.max(r, h + inc) : r;
+      if (!Number.isFinite(bidCkb) || bidCkb < min) {
+        setError(
+          `Bid must be at least ${formatCkb(min)}${h ? ` (current ${formatCkb(h)} + min step ${formatCkb(inc)})` : ' (reserve price)'}.`,
+        );
+        return;
+      }
+    }
     setBusy(true); setError(null);
     try {
       const result = await api<{ invoice: ApiInvoice }>(`/api/auctions/${auctionId}/bids`, {
@@ -124,9 +136,29 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
           <p>Reserve: {formatCkb(reserve)} · Minimum increment: {formatCkb(increment)}</p>
           <p><Icon name="clock" size={16} /> {room.status === 'ACTIVE' ? formatCountdown(secondsLeft) : room.status}</p>
           {canBid && <div className="bid-input-group">
-            <label htmlFor="live-bid-input">Your bid (minimum {formatCkb(minimum)})</label>
-            <div className="bid-input-wrap"><input id="live-bid-input" type="number" min={minimum} step={increment}
+            <label htmlFor="live-bid-input">
+              {highest
+                ? `Your bid (minimum ${formatCkb(minimum)} = ${formatCkb(highest)} + ${formatCkb(increment)} min step)`
+                : `Your bid (minimum ${formatCkb(minimum)})`}
+            </label>
+            <div className="bid-input-wrap"><input id="live-bid-input" type="number" min={minimum} step={1}
               value={bidCkb} onChange={(event) => setBidCkb(Number(event.target.value))} /><span>CKB</span></div>
+            <div className="calc-presets" role="group" aria-label="Quick bid presets">
+              {[
+                { label: `Min ${formatCkb(minimum)}`, amount: minimum },
+                { label: `+${formatCkb(increment)}`, amount: minimum + increment },
+                { label: `+${formatCkb(increment * 2)}`, amount: minimum + increment * 2 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={bidCkb === preset.amount ? 'is-active' : ''}
+                  onClick={() => setBidCkb(preset.amount)}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <div className="bid-console-actions"><button type="button" className="button button-primary" disabled={busy} onClick={placeBid}>
               {busy ? 'Working...' : 'Lock Bid via Hold Invoice'}
             </button>{!connectedAddress && <button type="button" className="button button-ghost" onClick={openWalletModal}>Connect Wallet</button>}</div>

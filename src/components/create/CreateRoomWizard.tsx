@@ -33,6 +33,14 @@ export function CreateRoomWizard() {
   const handleCreateRoom = async () => {
     if (!connectedAddress) { openWalletModal(); return; }
     if (!apiToken) { setError(authError ?? 'Wallet login is still connecting to the backend.'); return; }
+    if (!Number.isFinite(reserveCkb) || reserveCkb < 10) {
+      setError('Reserve price must be at least 10 CKB.');
+      return;
+    }
+    if (!Number.isFinite(minIncrementCkb) || minIncrementCkb < 1) {
+      setError('Minimum bid increment must be at least 1 CKB.');
+      return;
+    }
     setBusy(true); setError(null);
     try {
       const result = await api<{ auction: ApiAuction; invoice: ApiInvoice }>('/api/auctions', {
@@ -178,8 +186,8 @@ export function CreateRoomWizard() {
                     <span>Reserve Price (CKB)</span>
                     <input
                       type="number"
-                      min={500}
-                      step={500}
+                      min={10}
+                      step={1}
                       value={reserveCkb}
                       onChange={(e) => setReserveCkb(Number(e.target.value))}
                     />
@@ -188,12 +196,28 @@ export function CreateRoomWizard() {
                     <span>Minimum Bid Increment (CKB)</span>
                     <input
                       type="number"
-                      min={50}
-                      step={50}
+                      min={1}
+                      step={1}
                       value={minIncrementCkb}
                       onChange={(e) => setMinIncrementCkb(Number(e.target.value))}
                     />
                   </label>
+                  <div className="calc-presets" role="group" aria-label="Minimum bid increment presets">
+                    {[10, 50, 100, 250, 500].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className={minIncrementCkb === preset ? 'is-active' : ''}
+                        onClick={() => setMinIncrementCkb(preset)}
+                      >
+                        +{preset} CKB
+                      </button>
+                    ))}
+                  </div>
+                  <small>
+                    Rule: If a bidder bids {formatCkb(reserveCkb)}, the next bidder must bid at least{' '}
+                    {formatCkb(reserveCkb + Math.max(1, minIncrementCkb))} (+{formatCkb(Math.max(1, minIncrementCkb))} min step).
+                  </small>
                   <label>
                     <span>Auction Duration</span>
                     <select value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value))}>
@@ -286,6 +310,10 @@ export function CreateRoomWizard() {
               <strong>
                 {formatCkb(reserveCkb)} ({formatUsd(ckbToUsd(reserveCkb))})
               </strong>
+            </div>
+            <div>
+              <small>Minimum Bid Step</small>
+              <strong>+{formatCkb(Math.max(1, minIncrementCkb))}</strong>
             </div>
             <div>
               <small>Seller Bond (5%)</small>

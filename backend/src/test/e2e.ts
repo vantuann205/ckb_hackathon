@@ -92,12 +92,15 @@ async function main() {
     const repeat = await call('POST', `/api/auctions/${auctionId}/bids`, bidderA.token,
       { amountShannons: '10000000000', idempotencyKey: 'a-1' });
     assert.equal(repeat.bid.id, a.bid.id);
+    await call('POST', `/api/dev/invoices/${a.invoice.paymentHash}/accept`, bidderA.token);
+    const tooLow = await app.inject({ method: 'POST', url: `/api/auctions/${auctionId}/bids`,
+      headers: { authorization: `Bearer ${bidderB.token}`, 'content-type': 'application/json' },
+      payload: JSON.stringify({ amountShannons: '10500000000', idempotencyKey: 'b-too-low' }) });
+    assert.equal(tooLow.statusCode, 409);
+    assert.match(tooLow.body, /Minimum bid is/);
     const b = await call('POST', `/api/auctions/${auctionId}/bids`, bidderB.token,
       { amountShannons: '12000000000', idempotencyKey: 'b-1' });
-    await Promise.all([
-      call('POST', `/api/dev/invoices/${a.invoice.paymentHash}/accept`, bidderA.token),
-      call('POST', `/api/dev/invoices/${b.invoice.paymentHash}/accept`, bidderB.token),
-    ]);
+    await call('POST', `/api/dev/invoices/${b.invoice.paymentHash}/accept`, bidderB.token);
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       const status = await call('GET', `/api/auctions/${auctionId}`);

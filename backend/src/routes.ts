@@ -309,7 +309,10 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       const reserve = BigInt(String(auction.reserve_amount_shannons));
       const increment = BigInt(String(auction.min_increment_shannons));
       const minimum = highest ? (highest + increment > reserve ? highest + increment : reserve) : reserve;
-      if (amount < minimum) throw new ApiError(409, `Minimum bid is ${minimum} shannons`);
+      if (amount < minimum) {
+        const minCkb = Number(minimum) / 1e8;
+        throw new ApiError(409, `Minimum bid is ${minCkb} CKB (${minimum} shannons)`);
+      }
       const created = await client.query<Row>(`
         INSERT INTO bids (auction_id, bidder_id, amount_shannons, idempotency_key)
         VALUES ($1,$2,$3,$4) RETURNING *`, [id, bidderId, amount.toString(), body.idempotencyKey]);
