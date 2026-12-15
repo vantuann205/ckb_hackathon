@@ -8,10 +8,12 @@ interface WalletModalProps {
   isOpen: boolean;
   connectedAddress: string | null;
   connectedProvider: string | null;
+  authenticated: boolean;
   authError: string | null;
   signingIn: boolean;
   onClose: () => void;
   onOpenRealWallet: () => void;
+  onRetrySignIn: () => void;
   onDisconnect: () => void;
 }
 
@@ -19,10 +21,12 @@ export function WalletModal({
   isOpen,
   connectedAddress,
   connectedProvider,
+  authenticated,
   authError,
   signingIn,
   onClose,
   onOpenRealWallet,
+  onRetrySignIn,
   onDisconnect,
 }: WalletModalProps) {
   useEffect(() => {
@@ -58,21 +62,30 @@ export function WalletModal({
             <div className="wallet-connected-copy">
               <small>
                 {signingIn
-                  ? 'Signing in to coordinator'
-                  : `Active signer${connectedProvider ? ` (${connectedProvider})` : ''}`}
+                  ? 'Waiting for wallet signature...'
+                  : authenticated
+                    ? `Verified signer${connectedProvider ? ` (${connectedProvider})` : ''}`
+                    : 'Signature required'}
               </small>
               <strong title={connectedAddress}>{shortenHash(connectedAddress, 10, 8)}</strong>
             </div>
-            <button
-              type="button"
-              className="wallet-disconnect-btn"
-              onClick={() => {
-                onDisconnect();
-                onClose();
-              }}
-            >
-              Disconnect
-            </button>
+            <div className="bid-console-actions">
+              {!authenticated && !signingIn && (
+                <button type="button" className="button button-primary" onClick={onRetrySignIn}>
+                  Sign Login Message
+                </button>
+              )}
+              <button
+                type="button"
+                className="wallet-disconnect-btn"
+                onClick={() => {
+                  onDisconnect();
+                  onClose();
+                }}
+              >
+                Disconnect
+              </button>
+            </div>
           </div>
         ) : (
           <button type="button" className="button button-primary wallet-connect-cta" onClick={onOpenRealWallet}>

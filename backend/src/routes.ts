@@ -33,21 +33,47 @@ function sameWalletAddress(left: string, right: string): boolean {
   return left === right;
 }
 
-async function signatureAddress(identity: string, signType: string, requestedAddress: string): Promise<string> {
-  if (signType === ccc.SignerSignType.CkbSecp256k1 && /^0x[0-9a-fA-F]{66}$/.test(identity)) {
-    const owner = requestedAddress.startsWith('ckb1')
-      ? ccc.ClientPublicMainnet.open() : ccc.ClientPublicTestnet.open();
-    try {
-      return await new ccc.SignerCkbPublicKey(owner.value, identity).getInternalAddress();
-    } finally { await owner.dispose(); }
-  }
+async function signatureMatchesWallet(identity: string, signType: string, requestedAddress: string): Promise<boolean> {
+  if (sameWalletAddress(identity, requestedAddress)) return true;
   try {
     const parsed: unknown = JSON.parse(identity);
     if (parsed && typeof parsed === 'object' && 'address' in parsed && typeof parsed.address === 'string') {
-      return parsed.address;
+      if (sameWalletAddress(parsed.address, requestedAddress)) return true;
     }
-  } catch { /* Plain address identity. */ }
-  return identity;
+  } catch { /* Non-JSON identity. */ }
+
+  const owner = requestedAddress.startsWith('ckb1')
+    ? ccc.ClientPublicMainnet.open() : ccc.ClientPublicTestnet.open();
+  try {
+    let candidates: string[] = [];
+    if (signType === ccc.SignerSignType.EvmPersonal && /^0x[0-9a-fA-F]{40}$/.test(identity)) {
+      candidates = await new ccc.SignerEvmAddressReadonly(owner.value, identity).getAddresses();
+    } else if (signType === ccc.SignerSignType.CkbSecp256k1 && /^0x[0-9a-fA-F]{66}$/.test(identity)) {
+      candidates = await new ccc.SignerCkbPublicKey(owner.value, identity).getAddresses();
+    } else if (signType === ccc.SignerSignType.NostrEvent) {
+      candidates = await new ccc.SignerNostrPublicKeyReadonly(owner.value, identity).getAddresses();
+    } else if (signType === ccc.SignerSignType.DogeEcdsa) {
+      candidates = await new ccc.SignerDogeAddressReadonly(owner.value, identity).getAddresses();
+    } else if (signType === ccc.SignerSignType.BtcEcdsa) {
+      try {
+        const parsed = JSON.parse(identity) as { address?: string; publicKey?: string };
+        if (typeof parsed.address === 'string' && typeof parsed.publicKey === 'string') {
+          candidates = await new ccc.SignerBtcPublicKeyReadonly(owner.value, parsed.address, parsed.publicKey).getAddresses();
+        }
+      } catch {
+        if (/^(0x)?[0-9a-fA-F]{66}$/.test(identity)) {
+          const pubKey = identity.startsWith('0x') ? identity : `0x${identity}`;
+          const btcAddr = ccc.btcP2pkhAddressFromPublicKey(pubKey, requestedAddress.startsWith('ckb1') ? 0x00 : 0x6f);
+          candidates = await new ccc.SignerBtcPublicKeyReadonly(owner.value, btcAddr, pubKey).getAddresses();
+        }
+      }
+    }
+    return candidates.some((addr) => sameWalletAddress(addr, requestedAddress));
+  } catch {
+    return false;
+  } finally {
+    await owner.dispose();
+  }
 }
 
 function auctionJson(row: Row) {
@@ -131,7 +157,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const body = z.object({ walletAddress: z.string().min(3).max(500), nonce: z.string().regex(/^[a-f0-9]{64}$/),
       signature: z.object({ signature: z.string().min(1), identity: z.string().min(1),
         signType: z.string().min(1) }) }).parse(request.body);
-    if (!sameWalletAddress(await signatureAddress(body.signature.identity, body.signature.signType, body.walletAddress), body.walletAddress)) {
+    if (!(await signatureMatchesWallet(body.signature.identity, body.signature.signType, body.walletAddress))) {
       throw new ApiError(401, 'Signature identity does not match wallet');
     }
     const message = signInMessage(body.walletAddress, body.nonce, appOrigin(config.corsOrigin));

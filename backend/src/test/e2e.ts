@@ -6,6 +6,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import pg from 'pg';
+import { Wallet } from 'ethers';
 import { ccc } from '@ckb-ccc/core';
 import { createApp } from '../app.js';
 
@@ -44,6 +45,27 @@ async function main() {
         headers: { 'content-type': 'application/json' },
         payload: JSON.stringify({ walletAddress, nonce: challenge.nonce, signature }) });
       assert.equal(replay.statusCode, 401);
+
+      const evmWallet = Wallet.createRandom();
+      const evmCkbAddress = await new ccc.SignerEvmAddressReadonly(owner.value, evmWallet.address).getRecommendedAddress();
+      const evmChallenge = await call('POST', '/api/auth/nonce', undefined, { walletAddress: evmCkbAddress });
+      const evmSig = await evmWallet.signMessage(evmChallenge.message);
+      const evmVerified = await call('POST', '/api/auth/verify', undefined, {
+        walletAddress: evmCkbAddress,
+        nonce: evmChallenge.nonce,
+        signature: { signature: evmSig, identity: evmWallet.address, signType: ccc.SignerSignType.EvmPersonal },
+      });
+      assert.ok(evmVerified.token);
+      const wrongWalletRes = await app.inject({
+        method: 'POST', url: '/api/auth/verify',
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({
+          walletAddress,
+          nonce: evmChallenge.nonce,
+          signature: { signature: evmSig, identity: evmWallet.address, signType: ccc.SignerSignType.EvmPersonal },
+        }),
+      });
+      assert.equal(wrongWalletRes.statusCode, 401);
     } finally { await owner.dispose(); }
     const seller = await call('POST', '/api/auth/dev-login', undefined, { walletAddress: 'test:seller' });
     const bidderA = await call('POST', '/api/auth/dev-login', undefined, { walletAddress: 'test:bidder-a' });

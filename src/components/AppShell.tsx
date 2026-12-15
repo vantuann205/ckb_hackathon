@@ -56,6 +56,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const [apiToken, setApiToken] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [walletMode, setWalletMode] = useState<'real' | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signAttempt, setSignAttempt] = useState(0);
   const attemptedAddress = useRef<string | null>(null);
   const restored = useRef(false);
 
@@ -95,6 +97,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         setConnectedProvider(wallet?.name ?? 'CCC wallet');
         if (attemptedAddress.current === address && apiToken) return;
         attemptedAddress.current = address;
+        setSigningIn(true);
+        setAuthError(null);
         setApiToken(null);
         const challenge = await api<{ nonce: string; message: string }>('/api/auth/nonce', {
           method: 'POST',
@@ -108,15 +112,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         if (!cancelled) {
           setApiToken(verified.token);
           setAuthError(null);
+          setWalletOpen(false);
         }
       } catch (error) {
-        if (!cancelled) setAuthError(error instanceof Error ? error.message : 'Wallet verification failed');
+        if (!cancelled) {
+          setAuthError(error instanceof Error ? error.message : 'Wallet verification failed');
+          setWalletOpen(true);
+        }
+      } finally {
+        if (!cancelled) setSigningIn(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [walletMode, signer, wallet?.name, apiToken]);
+  }, [walletMode, signer, wallet?.name, apiToken, signAttempt]);
 
   const clearSession = () => {
     if (walletMode === 'real') disconnectCcc();
@@ -125,6 +135,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     setConnectedProvider(null);
     setApiToken(null);
     setAuthError(null);
+    setSigningIn(false);
     attemptedAddress.current = null;
     sessionStorage.removeItem(SESSION_KEY);
   };
@@ -143,7 +154,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <div className="page-noise" aria-hidden="true" />
-      <Header connectedAddress={connectedAddress} onOpenWallet={() => setWalletOpen(true)} />
+      <Header
+        connectedAddress={apiToken ? connectedAddress : null}
+        signingIn={signingIn}
+        hasAuthError={Boolean(authError && connectedAddress && !apiToken)}
+        onOpenWallet={() => setWalletOpen(true)}
+      />
       <NetworkBanner />
       <main id="main-content" tabIndex={-1}>
         {children}
@@ -155,8 +171,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         isOpen={walletOpen}
         connectedAddress={connectedAddress}
         connectedProvider={connectedProvider}
+        authenticated={Boolean(apiToken)}
         authError={authError}
-        signingIn={Boolean(connectedAddress && !apiToken && !authError)}
+        signingIn={signingIn}
         onClose={() => setWalletOpen(false)}
         onOpenRealWallet={() => {
           setWalletMode('real');
@@ -165,6 +182,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           attemptedAddress.current = null;
           setWalletOpen(false);
           openCcc();
+        }}
+        onRetrySignIn={() => {
+          attemptedAddress.current = null;
+          setAuthError(null);
+          setWalletMode('real');
+          setSignAttempt((count) => count + 1);
         }}
         onDisconnect={clearSession}
       />

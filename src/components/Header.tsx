@@ -9,10 +9,12 @@ import { shortenHash } from '@/utils/format';
 
 interface HeaderProps {
   connectedAddress: string | null;
+  signingIn?: boolean;
+  hasAuthError?: boolean;
   onOpenWallet: () => void;
 }
 
-export function Header({ connectedAddress, onOpenWallet }: HeaderProps) {
+export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet }: HeaderProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
@@ -133,7 +135,17 @@ export function Header({ connectedAddress, onOpenWallet }: HeaderProps) {
           </button>
 
           <button className="header-cta" type="button" onClick={onOpenWallet}>
-            {connectedAddress ? (
+            {signingIn ? (
+              <>
+                Signing...
+                <Icon name="wallet" size={16} />
+              </>
+            ) : hasAuthError ? (
+              <>
+                Retry Sign-In
+                <Icon name="wallet" size={16} />
+              </>
+            ) : connectedAddress ? (
               <>
                 <span className="wallet-dot" aria-hidden="true" />
                 <span>{shortenHash(connectedAddress, 6, 4)}</span>
@@ -186,7 +198,13 @@ export function Header({ connectedAddress, onOpenWallet }: HeaderProps) {
               onOpenWallet();
             }}
           >
-            {connectedAddress ? `Connected: ${shortenHash(connectedAddress, 6, 4)}` : 'Connect CKB / Fiber Wallet'}
+            {signingIn
+              ? 'Signing...'
+              : hasAuthError
+                ? 'Retry Sign-In'
+                : connectedAddress
+                  ? `Connected: ${shortenHash(connectedAddress, 6, 4)}`
+                  : 'Connect CKB / Fiber Wallet'}
             <Icon name="wallet" size={18} />
           </button>
         </div>
