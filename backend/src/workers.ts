@@ -119,11 +119,15 @@ async function processJob(pool: pg.Pool, events: RoomEvents,
   const auctionId = String(job.auction_id);
   // External effects must happen outside the database transaction. Adapters must make
   // retries idempotent because a network call can succeed before the DB commit fails.
-  const snapshotAuction = await pool.query<Row>('SELECT * FROM auctions WHERE id = $1', [auctionId]);
+  const snapshotAuction = await pool.query<Row>(
+    'SELECT a.*, u.wallet_address AS seller_wallet_address FROM auctions a JOIN users u ON u.id = a.seller_id WHERE a.id = $1',
+    [auctionId],
+  );
   const snapshotInvoice = job.target_invoice_id
     ? await pool.query<Row>('SELECT * FROM hold_invoices WHERE id = $1', [job.target_invoice_id]) : null;
   const externalInvoice = snapshotInvoice?.rows[0];
   let externalTxHash: string | null = null;
+  let externalAnchorMeta: { paidOutShannons?: string; sellerAddress?: string } = {};
   if (job.job_type === 'CANCEL_OUTBID' || job.job_type === 'CANCEL_BOND') {
     if (!externalInvoice) throw new Error('Cancel job invoice missing');
     const status = await holdAdapter.getInvoiceStatus(String(externalInvoice.payment_hash));
@@ -140,9 +144,19 @@ async function processJob(pool: pg.Pool, events: RoomEvents,
     const auction = snapshotAuction.rows[0];
     const amount = BigInt(String(auction.highest_amount_shannons));
     const fee = amount * BigInt(String(auction.fee_bps)) / 10000n;
-    const anchor = await settlementAdapter.anchorAuctionResult(auctionId,
-      String(auction.highest_bid_id), amount - fee, fee);
+    const sellerWalletAddress = auction.seller_wallet_address ? String(auction.seller_wallet_address) : undefined;
+    const anchor = await settlementAdapter.anchorAuctionResult(
+      auctionId,
+      String(auction.highest_bid_id),
+      amount - fee,
+      fee,
+      sellerWalletAddress,
+    );
     externalTxHash = anchor.txHash;
+    externalAnchorMeta = {
+      ...(anchor.paidOutShannons ? { paidOutShannons: anchor.paidOutShannons } : {}),
+      ...(anchor.sellerAddress ? { sellerAddress: anchor.sellerAddress } : {}),
+    };
   }
   const result = await transaction(pool, async (client) => {
     const auctions = await client.query<Row>('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [auctionId]);
@@ -187,7 +201,7 @@ async function processJob(pool: pg.Pool, events: RoomEvents,
       if (!externalTxHash) throw new Error('Anchor result missing');
       await client.query('UPDATE auctions SET settlement_tx_hash = $1 WHERE id = $2', [externalTxHash, auctionId]);
       eventType = 'RESULT_ANCHORED';
-      payload = { txHash: externalTxHash };
+      payload = { txHash: externalTxHash, ...externalAnchorMeta };
     } else {
       throw new Error(`Unknown job type: ${job.job_type}`);
     }

@@ -31,8 +31,17 @@ export class MockHoldInvoiceAdapter implements IHoldInvoiceAdapter {
 }
 
 export class MockSettlementAdapter implements ISettlementAdapter {
-  async anchorAuctionResult(auctionId: string, _winnerBidId: string,
-    _sellerPayout: bigint, _fee: bigint): Promise<{ txHash: string; status: 'MOCK' }> {
-    return { txHash: `mock_${createHash('sha256').update(auctionId).digest('hex')}`, status: 'MOCK' };
+  async anchorAuctionResult(
+    auctionId: string,
+    _winnerBidId: string,
+    sellerPayout: bigint,
+    _fee: bigint,
+    sellerWalletAddress?: string,
+  ): Promise<{ txHash: string; status: 'MOCK'; paidOutShannons?: string; sellerAddress?: string }> {
+    return {
+      txHash: `mock_${createHash('sha256').update(auctionId).digest('hex')}`,
+      status: 'MOCK',
+      ...(sellerWalletAddress ? { paidOutShannons: sellerPayout.toString(), sellerAddress: sellerWalletAddress } : {}),
+    };
   }
 }

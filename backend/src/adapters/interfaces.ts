@@ -10,6 +10,11 @@ export interface IHoldInvoiceAdapter {
 }
 
 export interface ISettlementAdapter {
-  anchorAuctionResult(auctionId: string, winnerBidId: string,
-    sellerPayout: bigint, fee: bigint): Promise<{ txHash: string; status: 'MOCK' | 'CKB' }>;
+  anchorAuctionResult(
+    auctionId: string,
+    winnerBidId: string,
+    sellerPayout: bigint,
+    fee: bigint,
+    sellerWalletAddress?: string,
+  ): Promise<{ txHash: string; status: 'MOCK' | 'CKB'; paidOutShannons?: string; sellerAddress?: string }>;
 }

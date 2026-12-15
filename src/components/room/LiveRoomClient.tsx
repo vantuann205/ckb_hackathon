@@ -525,7 +525,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     <strong>{room.assetReference ?? 'N/A'}</strong>
                   </div>
                   <div>
-                    <small>Anchor Tx Hash</small>
+                    <small>Payout &amp; Anchor Tx</small>
                     <strong>
                       {explorerUrl ? (
                         <a href={explorerUrl} target="_blank" rel="noreferrer" className="inspector-tx-link">
