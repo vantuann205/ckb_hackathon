@@ -93,7 +93,7 @@ export function FeaturedRoomsSection() {
             const indexLabel = String(idx + 1).padStart(2, '0');
 
             return (
-              <article key={room.id} className="work-card accent-teal" data-reveal>
+              <article key={room.id} className="work-card accent-teal">
                 <Link className="work-card-link" href={`/rooms/${room.id}`} aria-label={`Open room ${room.title}`} />
                 <div className="work-copy">
                   <div className="work-meta">
@@ -105,12 +105,12 @@ export function FeaturedRoomsSection() {
                   <div className="work-tags">
                     <span>{room.status}</span>
                     <span>{room.communityHost ?? 'Independent seller'}</span>
-                    <span>Bond {formatCkb(bondCkb)}</span>
+                    <span translate="no">Bond {formatCkb(bondCkb)}</span>
                     {room.featuredPinned && <span>Featured</span>}
                   </div>
                   <div className="work-outcome">
                     <small>{highestCkb > 0 ? 'Current Highest Bid' : 'Reserve Price'}</small>
-                    <strong>
+                    <strong translate="no">
                       {formatCkb(displayCkb)} ({formatUsd(ckbToUsd(displayCkb))})
                     </strong>
                   </div>
@@ -121,14 +121,14 @@ export function FeaturedRoomsSection() {
                 <div className="work-visual-wrap">
                   <div className="project-visual visual-rag" aria-hidden="true">
                     <div className="visual-head">
-                      <span>room/{shortenHash(room.id, 8, 4)}</span>
-                      <i>{room.status === 'SETTLED' ? 'SETTLED' : formatCountdown(secs)}</i>
+                      <span translate="no">room/{shortenHash(room.id, 8, 4)}</span>
+                      <i translate="no">{room.status === 'SETTLED' ? 'SETTLED' : formatCountdown(secs)}</i>
                     </div>
                     <div className="rag-query">
-                      <span>
+                      <span translate="no">
                         {formatCkb(displayCkb)} ({formatUsd(ckbToUsd(displayCkb))})
                       </span>
-                      <b>{formatCkb(bondCkb)} Bond</b>
+                      <b translate="no">{formatCkb(bondCkb)} Bond</b>
                     </div>
                   </div>
                 </div>

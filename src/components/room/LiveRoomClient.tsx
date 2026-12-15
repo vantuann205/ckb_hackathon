@@ -1,51 +1,112 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useWallet } from '../AppShell';
 import { Icon } from '../Icon';
-import { api, ckbToShannons, shannonsToCkb, wsUrl,
-  type ApiAuction, type ApiBid, type ApiInvoice } from '@/lib/backend';
-import { formatCkb, formatCountdown } from '@/utils/format';
+import {
+  api,
+  ckbToShannons,
+  shannonsToCkb,
+  wsUrl,
+  type ApiAuction,
+  type ApiBid,
+  type ApiInvoice,
+} from '@/lib/backend';
+import { calculateFeeSplit, ckbToUsd, formatCkb, formatCountdown, formatUsd, shortenHash } from '@/utils/format';
 
-type Detail = { auction: ApiAuction; bids: ApiBid[]; events: Array<{ id: number; event_type: string; created_at: string }> };
+type RoomEvent = {
+  id: number | string;
+  event_type: string;
+  actor_id?: string | null;
+  payload?: Record<string, string>;
+  created_at: string;
+};
+
+type Detail = {
+  auction: ApiAuction;
+  bids: ApiBid[];
+  events: RoomEvent[];
+};
+
+const BID_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
+  LOCKED_HIGHEST: { label: 'LEADING · HOLD LOCKED', badgeClass: 'state-hold_locked' },
+  SETTLED_WINNER: { label: 'WINNER · SETTLED L1', badgeClass: 'state-settled_l1' },
+  OUTBID_REFUNDED: { label: 'OUTBID · REFUNDED', badgeClass: 'state-outbid_cancelled' },
+  PENDING_PAYMENT: { label: 'AWAITING HOLD', badgeClass: 'state-bond_locked' },
+  CANCEL_PENDING: { label: 'REFUNDING...', badgeClass: 'state-outbid_cancelled' },
+  EXPIRED: { label: 'EXPIRED', badgeClass: 'state-outbid_cancelled' },
+};
+
+const EVENT_LABELS: Record<string, string> = {
+  AUCTION_CREATED: 'Room draft created',
+  BOND_LOCKED: 'Seller bond locked via Fiber Hold Invoice',
+  BID_LOCKED: 'Bid locked via Fiber Hold Invoice',
+  OUTBID_REFUNDED: 'Previous highest bidder refunded (<1s)',
+  AUCTION_SETTLING: 'Timer ended — settling room',
+  BOND_RELEASED: 'Seller bond released',
+  WINNER_INVOICE_SETTLED: 'Winning Fiber Hold Invoice settled',
+  RESULT_ANCHORED: 'Result anchored on CKB Testnet L1',
+  AUCTION_SETTLED: 'Auction finalized on CKB L1',
+  AUCTION_CANCELLED: 'Auction closed with no bids',
+};
 
 export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const { connectedAddress, apiToken, authError, openWalletModal } = useWallet();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [bidCkb, setBidCkb] = useState(0);
   const [invoice, setInvoice] = useState<ApiInvoice | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<'rules' | 'ckb' | 'fees'>('rules');
+  const [copiedInvoice, setCopiedInvoice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     try {
       const result = await api<Detail>(`/api/auctions/${auctionId}`);
-      setDetail(result); setError(null);
+      setDetail(result);
+      setError(null);
       const highest = shannonsToCkb(result.auction.highestAmountShannons);
       const reserve = shannonsToCkb(result.auction.reserveAmountShannons);
       const increment = shannonsToCkb(result.auction.minIncrementShannons);
       const minimum = highest ? Math.max(reserve, highest + increment) : reserve;
-      setBidCkb((old) => old >= minimum ? old : minimum);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load room'); }
+      setBidCkb((old) => (old >= minimum ? old : minimum));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load room');
+    }
   }, [auctionId]);
 
   useEffect(() => {
     void load();
-    const poll = window.setInterval(() => void load(), 5000);
+    const poll = window.setInterval(() => void load(), 4000);
     const clock = window.setInterval(() => setNow(Date.now()), 1000);
     let socket: WebSocket | null = null;
     try {
-      socket = new WebSocket(wsUrl(auctionId));
-      socket.onmessage = (event) => {
-        try {
-          const update = JSON.parse(event.data) as { type: string };
-          if (update.type === 'TIMER_TICK') { setNow(Date.now()); return; }
-        } catch { /* Reload on unrecognized messages. */ }
-        void load();
-      };
-    } catch { /* polling remains available */ }
-    return () => { window.clearInterval(poll); window.clearInterval(clock); socket?.close(); };
+      const targetWs = wsUrl(auctionId);
+      if (targetWs.includes('localhost') || targetWs.includes('127.0.0.1')) {
+        socket = new WebSocket(targetWs);
+        socket.onmessage = (event) => {
+          try {
+            const update = JSON.parse(event.data) as { type: string };
+            if (update.type === 'TIMER_TICK') {
+              setNow(Date.now());
+              return;
+            }
+          } catch {
+            /* Reload on unrecognized messages. */
+          }
+          void load();
+        };
+      }
+    } catch {
+      /* HTTP polling handles updates cleanly. */
+    }
+    return () => {
+      window.clearInterval(poll);
+      window.clearInterval(clock);
+      socket?.close();
+    };
   }, [auctionId, load]);
 
   useEffect(() => {
@@ -53,19 +114,31 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     const check = async () => {
       try {
         const result = await api<{ status: string }>(`/api/invoices/${invoice.paymentHash}/status`, { token: apiToken });
-        if (result.status === 'ACCEPTED') { setInvoice(null); await load(); }
-        if (result.status === 'CANCELLED' || result.status === 'EXPIRED') {
-          setInvoice(null); setError(`Invoice ${result.status.toLowerCase()}.`);
+        if (result.status === 'ACCEPTED') {
+          setInvoice(null);
+          await load();
         }
-      } catch { /* Detail polling and manual retry remain available. */ }
+        if (result.status === 'CANCELLED' || result.status === 'EXPIRED') {
+          setInvoice(null);
+          setError(`Invoice ${result.status.toLowerCase()}.`);
+        }
+      } catch {
+        /* Detail polling and manual verify remain available. */
+      }
     };
     const timer = window.setInterval(() => void check(), 3000);
     return () => window.clearInterval(timer);
   }, [invoice, apiToken, load]);
 
   const placeBid = async () => {
-    if (!connectedAddress) { openWalletModal(); return; }
-    if (!apiToken) { setError(authError ?? 'Wallet login is still connecting.'); return; }
+    if (!connectedAddress) {
+      openWalletModal();
+      return;
+    }
+    if (!apiToken) {
+      setError(authError ?? 'Wallet login is still connecting.');
+      return;
+    }
     if (detail) {
       const h = shannonsToCkb(detail.auction.highestAmountShannons);
       const r = shannonsToCkb(detail.auction.reserveAmountShannons);
@@ -78,122 +151,485 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
         return;
       }
     }
-    setBusy(true); setError(null);
+    setBusy(true);
+    setError(null);
     try {
       const result = await api<{ invoice: ApiInvoice }>(`/api/auctions/${auctionId}/bids`, {
-        method: 'POST', token: apiToken,
+        method: 'POST',
+        token: apiToken,
         body: { amountShannons: ckbToShannons(bidCkb), idempotencyKey: crypto.randomUUID() },
       });
       setInvoice(result.invoice);
+      setCopiedInvoice(false);
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create bid'); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create bid');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const payWithBuyerNode = async () => {
     if (!invoice || !apiToken) return;
-    setBusy(true); setError(null);
+    setBusy(true);
+    setError(null);
     try {
       await api(`/api/invoices/${invoice.paymentHash}/pay-testnet-buyer`, { method: 'POST', token: apiToken });
       setInvoice(null);
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not pay invoice via Fiber node'); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not pay invoice via Fiber node');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const acceptBid = async () => {
     if (!invoice || !apiToken) return;
-    setBusy(true); setError(null);
+    setBusy(true);
+    setError(null);
     try {
       await api(`/api/invoices/${invoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
       setInvoice(null);
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not accept invoice'); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not accept invoice');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  if (!detail) return <section className="section shell"><h1>Live auction room</h1><p>{error ?? 'Loading from Neon...'}</p></section>;
+  const copyInvoiceRequest = async () => {
+    if (!invoice) return;
+    try {
+      await navigator.clipboard.writeText(invoice.paymentRequest);
+      setCopiedInvoice(true);
+      window.setTimeout(() => setCopiedInvoice(false), 2000);
+    } catch {
+      /* Clipboard unavailable. */
+    }
+  };
+
+  if (!detail) {
+    return (
+      <section className="section shell room-detail-section">
+        <div className="empty-rooms-state">
+          <h1>Live Auction Room</h1>
+          <p>{error ?? 'Loading room state from Neon PostgreSQL...'}</p>
+          <Link className="button button-ghost" href="/rooms">
+            Back to All Rooms
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
   const room = detail.auction;
   const highest = shannonsToCkb(room.highestAmountShannons);
   const reserve = shannonsToCkb(room.reserveAmountShannons);
   const increment = shannonsToCkb(room.minIncrementShannons);
+  const bondCkb = shannonsToCkb(room.sellerBondAmountShannons);
   const minimum = highest ? Math.max(reserve, highest + increment) : reserve;
   const secondsLeft = Math.max(0, Math.floor((new Date(room.endAt).getTime() - now) / 1000));
   const canBid = room.status === 'ACTIVE' && secondsLeft > 0;
+  const displayMainCkb = highest > 0 ? highest : reserve;
+  const split = calculateFeeSplit(ckbToUsd(displayMainCkb));
+  const explorerUrl = room.settlementTxHash?.startsWith('0x')
+    ? `https://pudge.explorer.nervos.org/transaction/${room.settlementTxHash}`
+    : null;
 
-  return <section className="section shell room-detail-section">
-    <div className="section-intro compact">
-      <div><span className="section-kicker">Live Coordinator</span><h1>{room.title}</h1></div>
-      <p>{room.description}</p>
-    </div>
-    <div className="room-detail-grid">
-      <div className="room-detail-left">
-        <div className="bid-console-card">
-          <div className="bid-console-top"><div><span className="section-kicker">Current Highest Bid</span>
-            <div className="bid-price-readout"><strong>{formatCkb(highest)}</strong></div></div>
-            <span className="room-status-pill status-live">{room.status}</span>
-          </div>
-          <p>Reserve: {formatCkb(reserve)} · Minimum increment: {formatCkb(increment)}</p>
-          <p><Icon name="clock" size={16} /> {room.status === 'ACTIVE' ? formatCountdown(secondsLeft) : room.status}</p>
-          {canBid && <div className="bid-input-group">
-            <label htmlFor="live-bid-input">
-              {highest
-                ? `Your bid (minimum ${formatCkb(minimum)} = ${formatCkb(highest)} + ${formatCkb(increment)} min step)`
-                : `Your bid (minimum ${formatCkb(minimum)})`}
-            </label>
-            <div className="bid-input-wrap"><input id="live-bid-input" type="number" min={minimum} step={1}
-              value={bidCkb} onChange={(event) => setBidCkb(Number(event.target.value))} /><span>CKB</span></div>
-            <div className="calc-presets" role="group" aria-label="Quick bid presets">
-              {[
-                { label: `Min ${formatCkb(minimum)}`, amount: minimum },
-                { label: `+${formatCkb(increment)}`, amount: minimum + increment },
-                { label: `+${formatCkb(increment * 2)}`, amount: minimum + increment * 2 },
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  className={bidCkb === preset.amount ? 'is-active' : ''}
-                  onClick={() => setBidCkb(preset.amount)}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-            <div className="bid-console-actions"><button type="button" className="button button-primary" disabled={busy} onClick={placeBid}>
-              {busy ? 'Working...' : 'Lock Bid via Hold Invoice'}
-            </button>{!connectedAddress && <button type="button" className="button button-ghost" onClick={openWalletModal}>Connect Wallet</button>}</div>
-          </div>}
-          {invoice && <div className="hold-invoice-sheet"><strong>Fiber Hold Invoice</strong>
-            <p>Payment must be accepted before {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()}.</p>
-            <div className="sheet-hash-box">{invoice.paymentRequest}</div>
-            <div className="bid-console-actions">
-              <button type="button" className="button button-primary" disabled={busy} onClick={payWithBuyerNode}>
-                {busy ? 'Paying via Fiber...' : 'Pay via Testnet Fiber Node (Instant L2)'}
-              </button>
-              <button type="button" className="button button-ghost" disabled={busy} onClick={acceptBid}>
-                Verify External Fiber Payment
-              </button>
-            </div>
-          </div>}
-          {error && <p role="alert">{error}</p>}
+  const statusPillClass =
+    room.status === 'ACTIVE' ? 'status-live' : room.status === 'SETTLED' ? 'status-settled' : 'status-ending_soon';
+
+  return (
+    <section className="section shell room-detail-section">
+      <div className="room-header-block">
+        <div className="room-breadcrumbs">
+          <Link href="/rooms">← All Live Rooms</Link>
+          <span>/</span>
+          <span>{room.category ?? 'Auction'}</span>
+          <span>/</span>
+          <span translate="no">{shortenHash(room.id, 8, 6)}</span>
         </div>
-        {room.settlementTxHash && <div className="bid-console-card"><span className="section-kicker">Settlement Proof</span>
-          <div className="sheet-hash-box">
-            {room.settlementTxHash.startsWith('0x') ? (
-              <a href={`https://pudge.explorer.nervos.org/transaction/${room.settlementTxHash}`} target="_blank" rel="noreferrer">
-                {room.settlementTxHash}
-              </a>
-            ) : room.settlementTxHash}
-          </div></div>}
+
+        <div className="room-header-main">
+          <div>
+            <div className="room-pill-row">
+              <span className="room-verify-pill" translate="no">
+                <Icon name="shield" size={14} /> Seller Bond Locked ({formatCkb(bondCkb)})
+              </span>
+              {room.communityHost && (
+                <span className="room-host-pill">{room.communityHost}</span>
+              )}
+              <span className={`room-status-pill ${statusPillClass}`}>
+                {room.status === 'ACTIVE' ? 'Live Bidding' : room.status === 'SETTLED' ? 'Settled L1' : room.status}
+              </span>
+            </div>
+            <h1>{room.title}</h1>
+            <p className="room-header-sub">
+              {room.description}
+              {room.assetReference && (
+                <>
+                  {' '}· Asset proof <code translate="no">{room.assetReference}</code>
+                </>
+              )}
+            </p>
+          </div>
+
+          <div
+            className={`room-countdown-pill${room.status === 'SETTLED' ? ' is-settled' : ''}`}
+            translate="no"
+          >
+            <Icon name={room.status === 'SETTLED' ? 'check' : 'clock'} size={17} />
+            <span>
+              {room.status === 'SETTLED'
+                ? 'SETTLED ON CKB L1'
+                : room.status === 'ACTIVE' && secondsLeft === 0
+                  ? 'CLOSING...'
+                  : room.status === 'ACTIVE'
+                    ? formatCountdown(secondsLeft)
+                    : room.status}
+            </span>
+          </div>
+        </div>
       </div>
-      <div className="room-detail-right"><div className="bid-console-card"><span className="section-kicker">Bid Stream</span>
-        <h2>{detail.bids.length} bids</h2>
-        {detail.bids.map((bid) => <div key={bid.id} className="bid-stream-item">
-          <strong>{formatCkb(shannonsToCkb(bid.amountShannons))}</strong>
-          <span>{bid.status.replaceAll('_', ' ')}</span>
-        </div>)}
-        {detail.bids.length === 0 && <p>No bids yet.</p>}
-      </div></div>
-    </div>
-  </section>;
+
+      <div className="live-flow-steps" aria-label="How live Fiber auction bidding works">
+        <div className="live-flow-step">
+          <small>01 · Choose Bid</small>
+          <span translate="no">
+            Enter at least {formatCkb(minimum)} (+{formatCkb(increment)} min step)
+          </span>
+        </div>
+        <div className="live-flow-step">
+          <small>02 · Lock Hold Invoice</small>
+          <span>Pay conditional Fiber invoice off-chain (0 L1 gas)</span>
+        </div>
+        <div className="live-flow-step">
+          <small>03 · Instant Outbid / L1 Finality</small>
+          <span>Auto-refunded if outbid, or settled on CKB Testnet</span>
+        </div>
+      </div>
+
+      <div className="room-detail-grid">
+        <div className="room-detail-left">
+          <div className="bid-console-card">
+            <div className="bid-console-top">
+              <div>
+                <span className="section-kicker">
+                  {room.status === 'SETTLED'
+                    ? 'Final Winning Bid'
+                    : highest > 0
+                      ? 'Current Highest Bid'
+                      : 'Starting Reserve Price'}
+                </span>
+                <div className="bid-price-readout" translate="no">
+                  <strong>{formatCkb(displayMainCkb)}</strong>
+                  <span>{formatUsd(ckbToUsd(displayMainCkb))}</span>
+                </div>
+              </div>
+              <div className="bid-gas-badge">
+                <Icon name="bolt" size={15} />
+                <span>0 CKB L1 Gas · Instant L2</span>
+              </div>
+            </div>
+
+            <div className="live-rules-grid" translate="no">
+              <div className="live-rule-cell">
+                <small>Reserve Floor</small>
+                <strong>{formatCkb(reserve)}</strong>
+              </div>
+              <div className="live-rule-cell">
+                <small>Min Bid Step</small>
+                <strong>+{formatCkb(increment)}</strong>
+              </div>
+              <div className="live-rule-cell is-accent">
+                <small>Required Next Bid</small>
+                <strong>{formatCkb(minimum)}</strong>
+              </div>
+            </div>
+
+            {canBid ? (
+              <div className="bid-input-group">
+                <label htmlFor="live-bid-input" translate="no">
+                  {highest > 0
+                    ? `Your bid — minimum ${formatCkb(minimum)} (${formatCkb(highest)} current + ${formatCkb(increment)} step)`
+                    : `Your opening bid — minimum ${formatCkb(minimum)} (reserve floor)`}
+                </label>
+                <div className="bid-input-wrap">
+                  <input
+                    id="live-bid-input"
+                    type="number"
+                    min={minimum}
+                    step={1}
+                    value={bidCkb}
+                    onChange={(event) => setBidCkb(Number(event.target.value))}
+                  />
+                  <span translate="no">
+                    CKB {Number.isFinite(bidCkb) && bidCkb > 0 ? `· ≈ ${formatUsd(ckbToUsd(bidCkb))}` : ''}
+                  </span>
+                </div>
+
+                <div className="bid-presets-row" role="group" aria-label="Quick bid presets" translate="no">
+                  {[
+                    { label: `Min (${formatCkb(minimum)})`, amount: minimum },
+                    { label: `+${formatCkb(increment)} (${formatCkb(minimum + increment)})`, amount: minimum + increment },
+                    { label: `+${formatCkb(increment * 2)} (${formatCkb(minimum + increment * 2)})`, amount: minimum + increment * 2 },
+                    { label: `+${formatCkb(increment * 5)} (${formatCkb(minimum + increment * 5)})`, amount: minimum + increment * 5 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={`increment-chip${bidCkb === preset.amount ? ' is-selected' : ''}`}
+                      onClick={() => setBidCkb(preset.amount)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="bid-console-actions">
+                  <button
+                    type="button"
+                    className="button button-primary bid-submit-btn"
+                    disabled={busy}
+                    onClick={placeBid}
+                    translate="no"
+                  >
+                    {busy ? 'Creating Hold Invoice...' : `Lock ${formatCkb(Math.max(minimum, bidCkb || 0))} Bid via Fiber`}
+                  </button>
+                  {!connectedAddress && (
+                    <button type="button" className="button button-ghost" onClick={openWalletModal}>
+                      Connect Wallet
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="settled-notice-box">
+                <strong>
+                  {room.status === 'SETTLED'
+                    ? 'Auction Completed & Anchored on CKB L1'
+                    : room.status === 'CANCELLED'
+                      ? 'Auction Closed Without Bids'
+                      : 'Settlement In Progress'}
+                </strong>
+                <p>
+                  {room.status === 'SETTLED'
+                    ? 'The winning Fiber Hold Invoice was settled, outbid holds were cancelled, and the settlement memo is anchored on CKB Testnet.'
+                    : 'Bidding window has ended. The coordinator worker is finalizing invoices and CKB L1 proof.'}
+                </p>
+                {explorerUrl && (
+                  <div className="settled-explorer-row">
+                    <a className="button button-primary" href={explorerUrl} target="_blank" rel="noreferrer">
+                      Inspect CKB Testnet Tx <Icon name="arrow-up-right" size={16} />
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {invoice && (
+              <div className="hold-invoice-sheet">
+                <div className="sheet-head">
+                  <strong>Fiber Hold Invoice Ready</strong>
+                  <button type="button" className="copy-chip-btn" onClick={copyInvoiceRequest}>
+                    {copiedInvoice ? 'Copied fibt...' : 'Copy Invoice'}
+                  </button>
+                </div>
+                <p className="sheet-desc">
+                  Pay this conditional L2 invoice before {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()} to lock your bid on Fiber Network.
+                </p>
+                <div className="sheet-hash-box" translate="no">
+                  {invoice.paymentRequest}
+                </div>
+                <div className="sheet-actions">
+                  <button type="button" className="button button-primary" disabled={busy} onClick={payWithBuyerNode}>
+                    {busy ? 'Paying via Fiber...' : 'Pay via Testnet Fiber Node (Instant L2)'}
+                  </button>
+                  <button type="button" className="button button-ghost" disabled={busy} onClick={acceptBid}>
+                    Verify External Fiber Payment
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div className="live-error-banner" role="alert">
+                {error}
+              </div>
+            )}
+          </div>
+
+          <div className="settlement-inspector-card">
+            <div className="inspector-tabs" role="tablist" aria-label="Room technical details">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'rules'}
+                className={inspectorTab === 'rules' ? 'is-active' : ''}
+                onClick={() => setInspectorTab('rules')}
+              >
+                Hold Invoice Rules
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'ckb'}
+                className={inspectorTab === 'ckb' ? 'is-active' : ''}
+                onClick={() => setInspectorTab('ckb')}
+              >
+                CKB L1 Settlement
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'fees'}
+                className={inspectorTab === 'fees' ? 'is-active' : ''}
+                onClick={() => setInspectorTab('fees')}
+              >
+                Payout &amp; 2% Fee
+              </button>
+            </div>
+
+            <div className="inspector-body" translate="no">
+              {inspectorTab === 'rules' && (
+                <div className="inspector-kv-grid">
+                  <div>
+                    <small>Seller Bond Locked</small>
+                    <strong>{formatCkb(bondCkb)}</strong>
+                  </div>
+                  <div>
+                    <small>Min Bid Step</small>
+                    <strong>+{formatCkb(increment)}</strong>
+                  </div>
+                  <div>
+                    <small>Outbid Handling</small>
+                    <strong>cancel_invoice (&lt;1s)</strong>
+                  </div>
+                  <div>
+                    <small>Settlement Mode</small>
+                    <strong>Fiber L2 + CKB L1</strong>
+                  </div>
+                </div>
+              )}
+
+              {inspectorTab === 'ckb' && (
+                <div className="inspector-kv-grid">
+                  <div>
+                    <small>Room Status</small>
+                    <strong>{room.status}</strong>
+                  </div>
+                  <div>
+                    <small>Asset Verification Tag</small>
+                    <strong>{room.assetReference ?? 'N/A'}</strong>
+                  </div>
+                  <div>
+                    <small>Anchor Tx Hash</small>
+                    <strong>
+                      {explorerUrl ? (
+                        <a href={explorerUrl} target="_blank" rel="noreferrer" className="inspector-tx-link">
+                          {shortenHash(room.settlementTxHash ?? '', 10, 8)} ↗
+                        </a>
+                      ) : (
+                        'Pending room close'
+                      )}
+                    </strong>
+                  </div>
+                  <div>
+                    <small>Network</small>
+                    <strong>CKB Pudge Testnet</strong>
+                  </div>
+                </div>
+              )}
+
+              {inspectorTab === 'fees' && (
+                <div className="inspector-kv-grid">
+                  <div>
+                    <small>{highest > 0 ? 'Current Volume' : 'Reserve Target'}</small>
+                    <strong>{formatCkb(displayMainCkb)} ({formatUsd(split.winningBidUsd)})</strong>
+                  </div>
+                  <div>
+                    <small>Protocol Fee ({(room.feeBps / 100).toFixed(1)}%)</small>
+                    <strong>{formatCkb(displayMainCkb * (room.feeBps / 10000))}</strong>
+                  </div>
+                  <div>
+                    <small>Seller Net Payout</small>
+                    <strong>{formatCkb(displayMainCkb * (1 - room.feeBps / 10000))}</strong>
+                  </div>
+                  <div>
+                    <small>Community Host</small>
+                    <strong>{room.communityHost ?? 'Direct Seller'}</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="room-detail-right">
+          <div className="bid-stream-card">
+            <div className="bid-stream-head">
+              <div>
+                <span className="section-kicker">Hold Invoice Stream</span>
+                <h2>Live Bids &amp; Refunds</h2>
+              </div>
+              <span className="stream-count-badge" translate="no">
+                {detail.bids.length} {detail.bids.length === 1 ? 'bid' : 'bids'}
+              </span>
+            </div>
+
+            {detail.bids.length === 0 ? (
+              <div className="empty-bids-box">
+                <strong>No bids locked yet</strong>
+                <p translate="no">
+                  Place the opening bid of at least {formatCkb(reserve)} to lock the first Fiber Hold Invoice in this room.
+                </p>
+              </div>
+            ) : (
+              <div className="bid-stream-list" translate="no">
+                {detail.bids.map((bid, idx) => {
+                  const amountCkb = shannonsToCkb(bid.amountShannons);
+                  const meta = BID_STATUS_META[bid.status] ?? {
+                    label: bid.status.replaceAll('_', ' '),
+                    badgeClass: 'state-bond_locked',
+                  };
+                  return (
+                    <div key={bid.id} className="bid-stream-row">
+                      <div className="bid-row-left">
+                        <strong>
+                          #{detail.bids.length - idx} · {formatCkb(amountCkb)}
+                        </strong>
+                        <small>
+                          {formatUsd(ckbToUsd(amountCkb))} · {new Date(bid.createdAt).toLocaleTimeString()}
+                        </small>
+                      </div>
+                      <div className="bid-row-right">
+                        <span className={`invoice-badge ${meta.badgeClass}`}>{meta.label}</span>
+                        <small>{shortenHash(bid.id, 6, 4)}</small>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {detail.events.length > 0 && (
+              <div className="activity-log-section">
+                <span className="section-kicker">Coordinator Activity Log</span>
+                <div className="activity-log-list">
+                  {detail.events.slice(0, 8).map((ev) => (
+                    <div key={String(ev.id)} className="activity-log-row">
+                      <span>{EVENT_LABELS[ev.event_type] ?? ev.event_type.replaceAll('_', ' ')}</span>
+                      <small translate="no">{new Date(ev.created_at).toLocaleTimeString()}</small>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

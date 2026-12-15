@@ -22,6 +22,21 @@ export function GlobalEffects() {
 
     const reveals = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
     let observer: IntersectionObserver | null = null;
+    let mutationObserver: MutationObserver | null = null;
+
+    const revealElement = (item: HTMLElement) => {
+      if (item.classList.contains('is-visible')) return;
+      if (reduced || !observer) {
+        item.classList.add('is-visible');
+        return;
+      }
+      const rect = item.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.95) {
+        item.classList.add('is-visible');
+      } else {
+        observer.observe(item);
+      }
+    };
 
     if ('IntersectionObserver' in window && !reduced) {
       observer = new IntersectionObserver(
@@ -34,21 +49,21 @@ export function GlobalEffects() {
         },
         { threshold: 0.08, rootMargin: '0px 0px -32px' }
       );
-      reveals.forEach((item) => {
-        const rect = item.getBoundingClientRect();
-        if (rect.top < window.innerHeight * 0.95) {
-          item.classList.add('is-visible');
-        } else {
-          observer?.observe(item);
-        }
+    }
+
+    reveals.forEach(revealElement);
+
+    if ('MutationObserver' in window) {
+      mutationObserver = new MutationObserver(() => {
+        document.querySelectorAll<HTMLElement>('[data-reveal]:not(.is-visible)').forEach(revealElement);
       });
-    } else {
-      reveals.forEach((item) => item.classList.add('is-visible'));
+      mutationObserver.observe(document.body, { childList: true, subtree: true });
     }
 
     return () => {
       if (onMove) window.removeEventListener('pointermove', onMove);
       observer?.disconnect();
+      mutationObserver?.disconnect();
     };
   }, [pathname]);
 

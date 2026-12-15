@@ -24,6 +24,12 @@ export function RoomDirectoryClient() {
   const [apiRooms, setApiRooms] = useState<ApiAuction[]>([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(clock);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -53,9 +59,10 @@ export function RoomDirectoryClient() {
     return apiRooms
       .filter((room) => {
         if (room.status !== 'ACTIVE' && room.status !== 'SETTLING' && room.status !== 'SETTLED') return false;
+        const secsLeft = Math.max(0, Math.floor((new Date(room.endAt).getTime() - now) / 1000));
         if (statusFilter === 'SETTLED' && room.status !== 'SETTLED') return false;
         if (statusFilter === 'LIVE' && room.status !== 'ACTIVE') return false;
-        if (statusFilter === 'ENDING_SOON' && room.status !== 'SETTLING') return false;
+        if (statusFilter === 'ENDING_SOON' && !((room.status === 'ACTIVE' && secsLeft <= 1800) || room.status === 'SETTLING')) return false;
         if (categoryFilter !== 'ALL' && room.category !== categoryFilter) return false;
         return !q || room.title.toLowerCase().includes(q) || (room.communityHost ?? '').toLowerCase().includes(q);
       })
@@ -73,7 +80,7 @@ export function RoomDirectoryClient() {
         }
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
-  }, [apiRooms, statusFilter, categoryFilter, searchQuery, sortBy]);
+  }, [apiRooms, statusFilter, categoryFilter, searchQuery, sortBy, now]);
 
   return (
     <section className="section shell directory-section">
@@ -179,13 +186,14 @@ export function RoomDirectoryClient() {
         {visibleApiRooms.map((room) => {
           const highestCkb = shannonsToCkb(room.highestAmountShannons);
           const reserveCkb = shannonsToCkb(room.reserveAmountShannons);
+          const incrementCkb = shannonsToCkb(room.minIncrementShannons);
           const displayCkb = highestCkb > 0 ? highestCkb : reserveCkb;
           const bondCkb = shannonsToCkb(room.sellerBondAmountShannons);
-          const secs = Math.max(0, Math.floor((new Date(room.endAt).getTime() - Date.now()) / 1000));
+          const secs = Math.max(0, Math.floor((new Date(room.endAt).getTime() - now) / 1000));
           const pillClass = room.status === 'ACTIVE' ? 'live' : room.status === 'SETTLED' ? 'settled' : 'ending_soon';
 
           return (
-            <article key={room.id} className="directory-card accent-teal" data-reveal>
+            <article key={room.id} className="directory-card accent-teal">
               <div className="directory-card-top">
                 <span className={`room-status-pill status-${pillClass}`}>
                   {room.status === 'ACTIVE' ? 'Live Bidding' : room.status === 'SETTLED' ? 'Settled L1' : room.status}
@@ -199,19 +207,21 @@ export function RoomDirectoryClient() {
               <div className="directory-metrics">
                 <div>
                   <small>{highestCkb > 0 ? 'Current Highest Bid' : 'Reserve Price'}</small>
-                  <strong>{formatCkb(displayCkb)}</strong>
-                  <span>{formatUsd(ckbToUsd(displayCkb))}</span>
+                  <strong translate="no">{formatCkb(displayCkb)}</strong>
+                  <span translate="no">{formatUsd(ckbToUsd(displayCkb))}</span>
                 </div>
                 <div>
                   <small>Time Remaining</small>
-                  <strong>{room.status === 'SETTLED' ? 'Finalized' : formatCountdown(secs)}</strong>
+                  <strong translate="no">
+                    {room.status === 'SETTLED' ? 'Finalized' : secs === 0 && room.status === 'ACTIVE' ? 'Closing...' : formatCountdown(secs)}
+                  </strong>
                   <span>{room.category ?? 'Auction'}</span>
                 </div>
               </div>
 
               <div className="directory-meta-row">
-                <span>Host: {room.communityHost ?? 'Independent seller'}</span>
-                <span>Bond: {formatCkb(bondCkb)}</span>
+                <span translate="no">Min step: +{formatCkb(incrementCkb)}</span>
+                <span translate="no">Bond: {formatCkb(bondCkb)}</span>
               </div>
 
               <Link className="button button-primary directory-enter-btn" href={`/rooms/${room.id}`}>

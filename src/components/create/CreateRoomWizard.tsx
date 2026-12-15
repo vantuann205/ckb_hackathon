@@ -202,7 +202,7 @@ export function CreateRoomWizard() {
                       onChange={(e) => setMinIncrementCkb(Number(e.target.value))}
                     />
                   </label>
-                  <div className="calc-presets" role="group" aria-label="Minimum bid increment presets">
+                  <div className="calc-presets wizard-presets" role="group" aria-label="Minimum bid increment presets" translate="no">
                     {[10, 50, 100, 250, 500].map((preset) => (
                       <button
                         key={preset}
@@ -214,10 +214,10 @@ export function CreateRoomWizard() {
                       </button>
                     ))}
                   </div>
-                  <small>
-                    Rule: If a bidder bids {formatCkb(reserveCkb)}, the next bidder must bid at least{' '}
-                    {formatCkb(reserveCkb + Math.max(1, minIncrementCkb))} (+{formatCkb(Math.max(1, minIncrementCkb))} min step).
-                  </small>
+                  <div className="wizard-rule-callout" translate="no">
+                    <strong>Bidding Step Rule:</strong> If a bidder bids {formatCkb(reserveCkb)}, the next bidder must bid at least{' '}
+                    <strong>{formatCkb(reserveCkb + Math.max(1, minIncrementCkb))}</strong> (+{formatCkb(Math.max(1, minIncrementCkb))} min step).
+                  </div>
                   <label>
                     <span>Auction Duration</span>
                     <select value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value))}>
@@ -304,7 +304,7 @@ export function CreateRoomWizard() {
             {category} · Proof <code>{assetId}</code>
           </p>
 
-          <div className="preview-kv-list">
+          <div className="preview-kv-list" translate="no">
             <div>
               <small>Reserve Floor</small>
               <strong>
