@@ -5,6 +5,10 @@
   "description": "Real-time Fiber Network hold-invoice auction rooms anchored on CKB L1.",
   "license": "MIT",
   "scripts": {
+    "copy:fiber": "node scripts/copy-fiber-wasm.mjs",
+    "postinstall": "node scripts/copy-fiber-wasm.mjs",
+    "predev": "node scripts/copy-fiber-wasm.mjs",
+    "prebuild": "node scripts/copy-fiber-wasm.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -14,9 +18,11 @@
     "@ckb-ccc/connector-react": "^2.3.1",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@fontsource-variable/newsreader": "^5.3.1",
+    "@nervosnetwork/fiber-js": "^0.10.1",
     "next": "^16.5.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

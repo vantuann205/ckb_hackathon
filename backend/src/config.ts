@@ -22,12 +22,12 @@ export function getConfig() {
     webhookSecret: process.env.FIBER_WEBHOOK_SECRET,
     fiberRpcUrl: process.env.FIBER_RPC_URL,
     fiberRpcToken: process.env.FIBER_RPC_TOKEN,
-    buyerFiberRpcUrl: process.env.BUYER_FIBER_RPC_URL,
-    buyerFiberRpcToken: process.env.BUYER_FIBER_RPC_TOKEN,
-    fiberCurrency: (process.env.FIBER_CURRENCY === 'Fibb' || process.env.FIBER_CURRENCY === 'Fibd'
-      ? process.env.FIBER_CURRENCY : 'Fibt') as 'Fibt' | 'Fibb' | 'Fibd',
+    fiberP2pWsMultiaddr: process.env.FIBER_P2P_WS_MULTIADDR?.trim() || undefined,
+    ckbNetwork: (process.env.CKB_NETWORK === 'mainnet' ? 'mainnet' : 'testnet') as 'testnet' | 'mainnet',
+    fiberCurrency: (['Fibb', 'Fibt', 'Fibd'].includes(process.env.FIBER_CURRENCY ?? '')
+      ? process.env.FIBER_CURRENCY
+      : (process.env.CKB_NETWORK === 'mainnet' ? 'Fibb' : 'Fibt')) as 'Fibt' | 'Fibb' | 'Fibd',
     ckbPrivateKey: process.env.CKB_PRIVATE_KEY,
-    ckbNetwork: process.env.CKB_NETWORK === 'mainnet' ? 'mainnet' as const : 'testnet' as const,
     cronSecret: process.env.CRON_SECRET,
     devMode: process.env.NODE_ENV !== 'production',
   };

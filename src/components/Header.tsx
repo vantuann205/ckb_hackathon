@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BidLockMark } from './BidLockMark';
 import { Icon } from './Icon';
-import { shortenHash } from '@/utils/format';
+import { useFiberBrowserNode } from './FiberBrowserNodeContext';
+import { formatCkb, shortenHash } from '@/utils/format';
 
 interface HeaderProps {
   connectedAddress: string | null;
@@ -16,6 +17,7 @@ interface HeaderProps {
 
 export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet }: HeaderProps) {
   const pathname = usePathname();
+  const { nodeState, availableL2Ckb } = useFiberBrowserNode();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
@@ -149,6 +151,11 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
               <>
                 <span className="wallet-dot" aria-hidden="true" />
                 <span>{shortenHash(connectedAddress, 6, 4)}</span>
+                {nodeState === 'ready' && (
+                  <span className="l2-balance-pill" translate="no">
+                    L2: {formatCkb(availableL2Ckb)}
+                  </span>
+                )}
               </>
             ) : (
               <>

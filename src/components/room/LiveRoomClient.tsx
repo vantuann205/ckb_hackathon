@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useWallet } from '../AppShell';
+import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
+import { explorerTxUrl } from '@/lib/network';
 import { Icon } from '../Icon';
 import {
   api,
@@ -53,8 +55,19 @@ const EVENT_LABELS: Record<string, string> = {
 
 export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const { connectedAddress, apiToken, authError, openWalletModal } = useWallet();
+  const {
+    networkInfo,
+    nodeState,
+    availableL2Ckb,
+    readyChannels,
+    pendingChannels,
+    busyAction,
+    openChannel,
+    payHoldInvoice,
+  } = useFiberBrowserNode();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [bidCkb, setBidCkb] = useState(0);
+  const [channelDepositCkb, setChannelDepositCkb] = useState(700);
   const [invoice, setInvoice] = useState<ApiInvoice | null>(null);
   const [inspectorTab, setInspectorTab] = useState<'rules' | 'ckb' | 'fees'>('rules');
   const [copiedInvoice, setCopiedInvoice] = useState(false);
@@ -169,16 +182,29 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     }
   };
 
-  const payWithBuyerNode = async () => {
+  const openBidChannel = async (requiredCkb: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const amount = Math.max(channelDepositCkb, Math.ceil((requiredCkb + 80) / 50) * 50);
+      await openChannel(amount);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not open Fiber channel');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const payWithBrowserNode = async () => {
     if (!invoice || !apiToken) return;
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/invoices/${invoice.paymentHash}/pay-testnet-buyer`, { method: 'POST', token: apiToken });
+      await payHoldInvoice(invoice.paymentRequest, invoice.paymentHash, apiToken);
       setInvoice(null);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not pay invoice via Fiber node');
+      setError(cause instanceof Error ? cause.message : 'Could not pay invoice via In-Browser Fiber node');
     } finally {
       setBusy(false);
     }
@@ -235,8 +261,10 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const displayMainCkb = highest > 0 ? highest : reserve;
   const split = calculateFeeSplit(ckbToUsd(displayMainCkb));
   const explorerUrl = room.settlementTxHash?.startsWith('0x')
-    ? `https://pudge.explorer.nervos.org/transaction/${room.settlementTxHash}`
+    ? explorerTxUrl(room.settlementTxHash, networkInfo.explorerBaseUrl)
     : null;
+  const requiredBidOrPendingCkb = Math.max(minimum, bidCkb || 0);
+  const hasBidLiquidity = readyChannels.length > 0 && availableL2Ckb >= requiredBidOrPendingCkb;
 
   const statusPillClass =
     room.status === 'ACTIVE' ? 'status-live' : room.status === 'SETTLED' ? 'status-settled' : 'status-ending_soon';
@@ -434,18 +462,61 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 <div className="sheet-head">
                   <strong>Fiber Hold Invoice Ready</strong>
                   <button type="button" className="copy-chip-btn" onClick={copyInvoiceRequest}>
-                    {copiedInvoice ? 'Copied fibt...' : 'Copy Invoice'}
+                    {copiedInvoice ? `Copied ${networkInfo.fiberCurrency.toLowerCase()}...` : 'Copy Invoice'}
                   </button>
                 </div>
                 <p className="sheet-desc">
-                  Pay this conditional L2 invoice before {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()} to lock your bid on Fiber Network.
+                  Pay this conditional L2 invoice before {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()} using your In-Browser{' '}
+                  <code>fiber-wasm</code> node (0 L1 gas).
                 </p>
                 <div className="sheet-hash-box" translate="no">
                   {invoice.paymentRequest}
                 </div>
+                {!hasBidLiquidity && (
+                  <div className="fiber-setup-box dark-surface" translate="no">
+                    <strong>
+                      {pendingChannels.length > 0
+                        ? `Opening Channel Confirming (${pendingChannels[0].state?.state_name ?? 'PENDING'})...`
+                        : 'Insufficient L2 Channel Liquidity'}
+                    </strong>
+                    <p>
+                      Browser L2 Available: <strong>{formatCkb(availableL2Ckb)}</strong> · Bid Requires:{' '}
+                      <strong>{formatCkb(requiredBidOrPendingCkb)}</strong>
+                    </p>
+                    {pendingChannels.length === 0 && nodeState === 'ready' && (
+                      <div className="sheet-actions">
+                        <input
+                          type="number"
+                          min={Math.max(150, Math.ceil((requiredBidOrPendingCkb + 80) / 50) * 50)}
+                          step={50}
+                          value={channelDepositCkb}
+                          onChange={(e) => setChannelDepositCkb(Number(e.target.value))}
+                          aria-label="Channel funding amount in CKB"
+                        />
+                        <button
+                          type="button"
+                          className="button button-primary"
+                          disabled={busy || Boolean(busyAction)}
+                          onClick={() => void openBidChannel(requiredBidOrPendingCkb)}
+                        >
+                          {busy || busyAction
+                            ? busyAction ?? 'Opening Channel...'
+                            : `Open ${formatCkb(channelDepositCkb)} Channel (1x Sign)`}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="sheet-actions">
-                  <button type="button" className="button button-primary" disabled={busy} onClick={payWithBuyerNode}>
-                    {busy ? 'Paying via Fiber...' : 'Pay via Testnet Fiber Node (Instant L2)'}
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={busy || Boolean(busyAction) || !hasBidLiquidity}
+                    onClick={payWithBrowserNode}
+                  >
+                    {busy || busyAction
+                      ? busyAction ?? 'Paying via Fiber WASM...'
+                      : 'Pay via In-Browser Fiber Node (Instant L2 · 0 Gas)'}
                   </button>
                   <button type="button" className="button button-ghost" disabled={busy} onClick={acceptBid}>
                     Verify External Fiber Payment

@@ -1,8 +1,11 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/backend';
 import { ccc } from '@ckb-ccc/connector-react';
+import { DEFAULT_NETWORK } from '@/lib/network';
+import type { CccWalletSignerLike } from '@/lib/fiberBrowserClient';
+import { FiberBrowserNodeProvider } from './FiberBrowserNodeContext';
 import { Header } from './Header';
 import { NetworkBanner } from './NetworkBanner';
 import { Footer } from './Footer';
@@ -40,8 +43,17 @@ async function readSignerAddress(signer: { getInternalAddress: () => Promise<str
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const mainnetClient = useMemo(
+    () => (DEFAULT_NETWORK === 'mainnet' ? new ccc.ClientPublicMainnet() : undefined),
+    [],
+  );
+
   return (
-    <ccc.Provider name="BidLock" icon="/favicon.svg">
+    <ccc.Provider
+      name="BidLock"
+      icon="/favicon.svg"
+      {...(mainnetClient ? { defaultClient: mainnetClient } : {})}
+    >
       <AppShellInner>{children}</AppShellInner>
     </ccc.Provider>
   );
@@ -154,47 +166,53 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         openWalletModal: () => setWalletOpen(true),
       }}
     >
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      <div className="page-noise" aria-hidden="true" />
-      <Header
-        connectedAddress={apiToken ? connectedAddress : null}
-        signingIn={signingIn}
-        hasAuthError={Boolean(authError && connectedAddress && !apiToken)}
-        onOpenWallet={() => setWalletOpen(true)}
-      />
-      <NetworkBanner />
-      <main id="main-content" tabIndex={-1}>
-        {children}
-      </main>
-      <Footer />
-      <div className="cursor-glow" aria-hidden="true" data-cursor-glow />
-      <GlobalEffects />
-      <WalletModal
-        isOpen={walletOpen}
-        connectedAddress={connectedAddress}
-        connectedProvider={connectedProvider}
-        authenticated={Boolean(apiToken)}
-        authError={authError}
-        signingIn={signingIn}
-        onClose={() => setWalletOpen(false)}
-        onOpenRealWallet={() => {
-          setWalletMode('real');
-          setAuthError(null);
-          setApiToken(null);
-          attemptedAddress.current = null;
-          setWalletOpen(false);
-          openCcc();
-        }}
-        onRetrySignIn={() => {
-          attemptedAddress.current = null;
-          setAuthError(null);
-          setWalletMode('real');
-          setSignAttempt((count) => count + 1);
-        }}
-        onDisconnect={clearSession}
-      />
+      <FiberBrowserNodeProvider
+        walletAddress={apiToken ? connectedAddress : null}
+        apiToken={apiToken}
+        signer={signer as unknown as CccWalletSignerLike | undefined}
+      >
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        <div className="page-noise" aria-hidden="true" />
+        <Header
+          connectedAddress={apiToken ? connectedAddress : null}
+          signingIn={signingIn}
+          hasAuthError={Boolean(authError && connectedAddress && !apiToken)}
+          onOpenWallet={() => setWalletOpen(true)}
+        />
+        <NetworkBanner />
+        <main id="main-content" tabIndex={-1}>
+          {children}
+        </main>
+        <Footer />
+        <div className="cursor-glow" aria-hidden="true" data-cursor-glow />
+        <GlobalEffects />
+        <WalletModal
+          isOpen={walletOpen}
+          connectedAddress={connectedAddress}
+          connectedProvider={connectedProvider}
+          authenticated={Boolean(apiToken)}
+          authError={authError}
+          signingIn={signingIn}
+          onClose={() => setWalletOpen(false)}
+          onOpenRealWallet={() => {
+            setWalletMode('real');
+            setAuthError(null);
+            setApiToken(null);
+            attemptedAddress.current = null;
+            setWalletOpen(false);
+            openCcc();
+          }}
+          onRetrySignIn={() => {
+            attemptedAddress.current = null;
+            setAuthError(null);
+            setWalletMode('real');
+            setSignAttempt((count) => count + 1);
+          }}
+          onDisconnect={clearSession}
+        />
+      </FiberBrowserNodeProvider>
     </WalletContext.Provider>
   );
 }

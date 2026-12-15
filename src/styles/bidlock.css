@@ -1717,3 +1717,121 @@
     grid-template-columns: 1fr;
   }
 }
+
+.l2-balance-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--teal) 16%, transparent);
+  color: var(--teal);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.browser-fiber-panel {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 14px;
+}
+
+.browser-fiber-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.browser-fiber-head small,
+.browser-fiber-balances small,
+.channel-row small,
+.open-channel-controls span {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.browser-fiber-balances {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.browser-fiber-balances > div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper-light);
+  border: 1px solid var(--line);
+}
+
+.browser-fiber-balances strong {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+}
+
+.channel-list-box {
+  display: grid;
+  gap: 8px;
+}
+
+.channel-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--teal) 7%, var(--paper-light));
+  border: 1px solid color-mix(in srgb, var(--teal) 26%, transparent);
+}
+
+.open-channel-controls {
+  display: grid;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.fiber-payment-stack {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.fiber-setup-box {
+  padding: 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--teal) 9%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--teal) 32%, transparent);
+  display: grid;
+  gap: 10px;
+}
+
+.fiber-setup-box.dark-surface {
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fffdf8;
+}
+
+.fiber-setup-box input[type='number'] {
+  width: 130px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .browser-fiber-balances {
+    grid-template-columns: 1fr;
+  }
+}

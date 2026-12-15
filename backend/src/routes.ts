@@ -5,13 +5,14 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { ccc } from '@ckb-ccc/core';
 import { transaction } from './db/pool.js';
 import { RoomEvents } from './events.js';
-import { amountSchema, ApiError, parseAmount, userId } from './utils.js';
+import { amountSchema, ApiError, deriveWsMultiaddr, parseAmount, pubkeyToPeerId, userId } from './utils.js';
 import type { IHoldInvoiceAdapter } from './adapters/interfaces.js';
 
 type Config = {
   devMode: boolean; host: string; corsOrigin: string; webhookSecret?: string;
   fiberMode?: 'rpc' | 'mock'; settlementMode?: 'ckb' | 'mock'; cronSecret?: string;
-  buyerFiberRpcUrl?: string; buyerFiberRpcToken?: string;
+  fiberRpcUrl?: string; fiberRpcToken?: string; fiberP2pWsMultiaddr?: string;
+  fiberCurrency?: 'Fibt' | 'Fibb' | 'Fibd'; ckbNetwork?: 'testnet' | 'mainnet';
 };
 type Row = Record<string, unknown>;
 
@@ -118,13 +119,81 @@ async function insertInvoice(
 
 export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: RoomEvents, config: Config,
   holdAdapter: IHoldInvoiceAdapter, runWorkers?: () => Promise<void>) {
+  let cachedCoordinator: {
+    expiresAt: number;
+    value: {
+      pubkey: string;
+      peerId: string;
+      nodeName: string;
+      wsMultiaddr: string;
+      minChannelFundingShannons: string;
+    } | null;
+  } = { expiresAt: 0, value: null };
+
   app.get('/api/health', async () => {
     await pool.query('SELECT 1');
     return {
       ok: true,
       fiber: config.fiberMode ?? 'mock',
       settlement: config.settlementMode ?? 'mock',
-      buyerFiber: Boolean(config.buyerFiberRpcUrl),
+    };
+  });
+
+  app.get('/api/network-info', async () => {
+    const network = config.ckbNetwork ?? 'testnet';
+    const ckbRpcUrl = network === 'mainnet' ? 'https://mainnet.ckb.dev/' : 'https://testnet.ckbapp.dev/';
+    const explorerBaseUrl = network === 'mainnet' ? 'https://explorer.nervos.org' : 'https://pudge.explorer.nervos.org';
+    const fiberCurrency = config.fiberCurrency ?? (network === 'mainnet' ? 'Fibb' : 'Fibt');
+    let coordinator = cachedCoordinator.value;
+
+    if (config.fiberRpcUrl && Date.now() >= cachedCoordinator.expiresAt) {
+      try {
+        const rpcResp = await fetch(config.fiberRpcUrl, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(config.fiberRpcToken ? { authorization: `Bearer ${config.fiberRpcToken}` } : {}),
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'node_info', params: [] }),
+        });
+        if (rpcResp.ok) {
+          const payload = await rpcResp.json() as {
+            result?: {
+              pubkey?: string;
+              node_name?: string;
+              open_channel_auto_accept_min_ckb_funding_amount?: string;
+            };
+          };
+          const pubkeyRaw = payload.result?.pubkey;
+          if (pubkeyRaw) {
+            const pubkey = pubkeyRaw.startsWith('0x') ? pubkeyRaw : `0x${pubkeyRaw}`;
+            const peerId = pubkeyToPeerId(pubkey);
+            const wsMultiaddr = deriveWsMultiaddr(config.fiberRpcUrl, peerId, config.fiberP2pWsMultiaddr);
+            const minFundingHex = payload.result?.open_channel_auto_accept_min_ckb_funding_amount;
+            const minChannelFundingShannons = minFundingHex ? BigInt(minFundingHex).toString() : '10000000000';
+            coordinator = {
+              pubkey,
+              peerId,
+              nodeName: payload.result?.node_name ?? 'bidlock-coordinator',
+              wsMultiaddr,
+              minChannelFundingShannons,
+            };
+            cachedCoordinator = { expiresAt: Date.now() + 60_000, value: coordinator };
+          }
+        }
+      } catch {
+        // Keep previously cached coordinator info if node_info momentarily fails.
+      }
+    }
+
+    return {
+      network,
+      fiberCurrency,
+      ckbRpcUrl,
+      explorerBaseUrl,
+      fiberMode: config.fiberMode ?? 'mock',
+      settlementMode: config.settlementMode ?? 'mock',
+      coordinator,
     };
   });
 
@@ -529,61 +598,6 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     return acceptInvoice(paymentHash, actorId);
   };
   app.post('/api/invoices/:paymentHash/accept', confirmInvoice);
-
-  app.post('/api/invoices/:paymentHash/pay-testnet-buyer', async (request) => {
-    if (!config.buyerFiberRpcUrl) {
-      throw new ApiError(404, 'Testnet buyer Fiber node is not configured');
-    }
-    const actorId = await userId(request);
-    const { paymentHash } = invoiceParams.parse(request.params);
-    const result = await pool.query<Row>(`
-      SELECT i.status, i.payment_request, i.payment_deadline_at,
-        a.seller_id, b.bidder_id
-      FROM hold_invoices i
-      LEFT JOIN auctions a ON a.id = i.seller_bond_auction_id
-      LEFT JOIN bids b ON b.id = i.bid_id
-      WHERE i.payment_hash = $1`, [paymentHash]);
-    if (!result.rowCount) throw new ApiError(404, 'Invoice not found');
-    const row = result.rows[0];
-    if (row.seller_id !== actorId && row.bidder_id !== actorId) throw new ApiError(403, 'Invoice owner only');
-    if (row.status !== 'OPEN') throw new ApiError(409, `Invoice is already ${String(row.status).toLowerCase()}`);
-    if (new Date(String(row.payment_deadline_at)) <= new Date()) throw new ApiError(409, 'Payment deadline passed');
-
-    const rpcResp = await fetch(config.buyerFiberRpcUrl, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(config.buyerFiberRpcToken ? { authorization: `Bearer ${config.buyerFiberRpcToken}` } : {}),
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'send_payment',
-        params: [{ invoice: String(row.payment_request) }],
-      }),
-    });
-    const payload = await rpcResp.json() as { result?: unknown; error?: { code?: number; message?: string } };
-    if (!rpcResp.ok) throw new ApiError(502, `Buyer Fiber node HTTP ${rpcResp.status}`);
-    if (payload.error && !/already|duplicate/i.test(payload.error.message ?? '')) {
-      throw new ApiError(502, `Buyer Fiber node error: ${payload.error.message ?? 'unknown error'}`);
-    }
-
-    let confirmed = false;
-    for (let i = 0; i < 16; i++) {
-      const liveStatus = await holdAdapter.getInvoiceStatus(paymentHash);
-      if (liveStatus === 'ACCEPTED' || liveStatus === 'SETTLED') {
-        confirmed = true;
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 350));
-    }
-    if (!confirmed) {
-      throw new ApiError(504, 'Buyer Fiber payment sent but not yet confirmed Received on coordinator node; click Verify in a moment.');
-    }
-
-    const accepted = await acceptInvoice(paymentHash, actorId);
-    return { paid: true, paymentHash, fiberStatus: 'Received', ...accepted };
-  });
 
   if (config.devMode && ['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
     app.post('/api/dev/invoices/:paymentHash/accept', async (request) => {
