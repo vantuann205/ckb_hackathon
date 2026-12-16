@@ -271,12 +271,34 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     }
   };
 
+  useEffect(() => {
+    if (!detail || !connectedAddress || !apiToken) return;
+    const auction = detail.auction;
+    const secs = Math.max(0, Math.floor((new Date(auction.endAt).getTime() - Date.now()) / 1000));
+    if (auction.status !== 'ACTIVE' || secs <= 0) return;
+    if (nodeState !== 'ready' && nodeState !== 'error') return;
+    if (pendingChannels.length > 0) return;
+    const h = shannonsToCkb(auction.highestAmountShannons);
+    const r = shannonsToCkb(auction.reserveAmountShannons);
+    const inc = shannonsToCkb(auction.minIncrementShannons);
+    const min = h ? Math.max(r, h + inc) : r;
+    if (availableL2Ckb >= min) return;
+    const promptKey = `${auctionId}:${connectedAddress}`;
+    if (dismissedAutoPromptRef.current === promptKey) return;
+    dismissedAutoPromptRef.current = promptKey;
+    setShowL2Prompt(true);
+  }, [detail, connectedAddress, apiToken, nodeState, pendingChannels.length, availableL2Ckb, auctionId]);
+
   if (!detail) {
     return (
       <section className="section shell room-detail-section">
         <div className="empty-rooms-state">
           <h1>Live Auction Room</h1>
-          <p>{error ?? 'Loading room state from Neon PostgreSQL...'}</p>
+          {error ? (
+            <AlertBanner variant="error" title="Could Not Load Room" message={error} />
+          ) : (
+            <p>Loading auction room...</p>
+          )}
           <Link className="button button-ghost" href="/rooms">
             Back to All Rooms
           </Link>
@@ -300,17 +322,6 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     : null;
   const requiredBidOrPendingCkb = Math.max(minimum, bidCkb || 0);
   const hasBidLiquidity = readyChannels.length > 0 && availableL2Ckb >= requiredBidOrPendingCkb;
-
-  useEffect(() => {
-    if (!detail || !canBid || !connectedAddress || !apiToken) return;
-    if (nodeState !== 'ready' && nodeState !== 'error') return;
-    if (pendingChannels.length > 0) return;
-    if (availableL2Ckb >= minimum) return;
-    const promptKey = `${auctionId}:${connectedAddress}`;
-    if (dismissedAutoPromptRef.current === promptKey) return;
-    dismissedAutoPromptRef.current = promptKey;
-    setShowL2Prompt(true);
-  }, [detail, canBid, connectedAddress, apiToken, nodeState, pendingChannels.length, availableL2Ckb, minimum, auctionId]);
 
   const networkLabel = networkInfo.network === 'mainnet' ? 'CKB Mainnet' : 'CKB Pudge Testnet';
   const suggestedTopUpCkb = Math.max(450, Math.ceil((requiredBidOrPendingCkb + 120) / 50) * 50);
