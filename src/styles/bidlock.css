@@ -12,15 +12,40 @@
   transform: scale(1.06) rotate(-4deg);
 }
 
-.banner-inline-link {
+.banner-inline-link,
+.banner-inline-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: 8px;
   font-weight: 700;
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.banner-inline-link {
+  margin-left: 8px;
+}
+
+.banner-inline-btn {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+  text-decoration: none;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.banner-inline-btn.is-error {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.banner-inline-btn:hover {
+  transform: translateY(-1px);
 }
 
 .desktop-nav a.is-active,
@@ -38,6 +63,16 @@
   border-radius: 50%;
   background: var(--teal);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 28%, transparent);
+}
+
+.wallet-dot.is-warn {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-bg);
+}
+
+.wallet-dot.is-error {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-bg);
 }
 
 .mobile-contact {
@@ -329,7 +364,7 @@
 
 .wallet-auth-error {
   margin-top: 14px;
-  color: #9b2c2c;
+  color: var(--danger);
   font-size: 0.9rem;
 }
 
@@ -1805,9 +1840,10 @@
   margin-top: 16px;
   padding: 12px 16px;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(185, 56, 56, 0.35);
-  background: rgba(185, 56, 56, 0.08);
-  color: #9b2c2c;
+  border: 1px solid var(--danger-border);
+  border-left: 4px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--ink);
   font-size: 0.88rem;
   line-height: 1.45;
 }
@@ -1896,6 +1932,35 @@
   font-family: var(--font-mono);
   font-size: 0.72rem;
   font-weight: 700;
+}
+
+.l2-balance-pill.is-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.l2-balance-pill.is-error {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.wallet-close-btn:focus-visible,
+.wallet-copy-btn:focus-visible,
+.wallet-refresh-btn:focus-visible,
+.wallet-disconnect-btn:focus-visible,
+.alert-action-btn:focus-visible,
+.alert-dismiss-btn:focus-visible,
+.toast-action-btn:focus-visible,
+.toast-close-btn:focus-visible,
+.l2-topup-chip:focus-visible,
+.banner-inline-btn:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+:root[data-theme='dark'] .wallet-modal-card,
+:root[data-theme='dark'] .l2-prompt-card {
+  box-shadow: 0 32px 96px rgba(0, 0, 0, 0.65);
 }
 
 .browser-fiber-panel {
