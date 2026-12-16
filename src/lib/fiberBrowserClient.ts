@@ -235,8 +235,10 @@ export async function startBrowserFiberNode(options: {
   ckbRpcUrl: string;
   wsMultiaddrs: string[];
 }): Promise<Fiber> {
-  if (typeof window === 'undefined' || typeof SharedArrayBuffer === 'undefined') {
-    throw new Error('Cross-origin isolation (SharedArrayBuffer) is required to run Fiber WASM in this browser.');
+  if (typeof window === 'undefined' || typeof SharedArrayBuffer === 'undefined' || !window.crossOriginIsolated) {
+    throw new Error(
+      'CROSS_ORIGIN_ISOLATION: Cross-origin isolation (SharedArrayBuffer) is required to run Fiber WASM in this browser. Reload the page or open over HTTPS.',
+    );
   }
   const { Fiber: FiberCtor, randomSecretKey } = await loadFiberModule();
   const fiber = new FiberCtor();

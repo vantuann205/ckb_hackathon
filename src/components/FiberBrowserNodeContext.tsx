@@ -47,6 +47,7 @@ export type FiberBrowserContextValue = {
   closeChannel: (channelId: string) => Promise<void>;
   abandonChannel: (channelId: string) => Promise<void>;
   resetNodeStore: () => Promise<void>;
+  retryNode: () => void;
 };
 
 const FiberBrowserContext = createContext<FiberBrowserContextValue>({
@@ -80,6 +81,7 @@ const FiberBrowserContext = createContext<FiberBrowserContextValue>({
   resetNodeStore: async () => {
     throw new Error('Fiber browser node is not ready');
   },
+  retryNode: () => {},
 });
 
 export function useFiberBrowserNode() {
@@ -422,6 +424,12 @@ export function FiberBrowserNodeProvider({
     }
   }, [walletAddress]);
 
+  const retryNode = useCallback(() => {
+    setNodeError(null);
+    setActionError(null);
+    setRestartTick((prev) => prev + 1);
+  }, []);
+
   const readyChannels = channels.filter((ch) => isChannelReadyState(ch.state?.state_name));
   const pendingChannels = channels.filter(
     (ch) => !isChannelReadyState(ch.state?.state_name) && !isChannelClosedState(ch.state?.state_name),
@@ -450,6 +458,7 @@ export function FiberBrowserNodeProvider({
         closeChannel,
         abandonChannel,
         resetNodeStore,
+        retryNode,
       }}
     >
       {children}
