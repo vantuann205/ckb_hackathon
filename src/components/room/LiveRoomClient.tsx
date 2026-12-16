@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useWallet } from '../AppShell';
 import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
+import { useToast } from '../ToastContext';
+import { L2FundingPromptModal } from '../L2FundingPromptModal';
 import { explorerTxUrl } from '@/lib/network';
 import { Icon } from '../Icon';
 import {
@@ -58,6 +60,8 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const {
     networkInfo,
     nodeState,
+    nodeError,
+    l1BalanceCkb,
     availableL2Ckb,
     readyChannels,
     pendingChannels,
@@ -65,6 +69,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     openChannel,
     payHoldInvoice,
   } = useFiberBrowserNode();
+  const toast = useToast();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [bidCkb, setBidCkb] = useState(0);
   const [channelDepositCkb, setChannelDepositCkb] = useState(700);
@@ -74,6 +79,8 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [showL2Prompt, setShowL2Prompt] = useState(false);
+  const dismissedAutoPromptRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -163,6 +170,18 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
         );
         return;
       }
+    }
+    if (pendingChannels.length > 0 && availableL2Ckb < bidCkb) {
+      toast.warning(
+        'Channel Confirming on L1',
+        'Your Fiber channel is confirming (~20–40s). You can bid as soon as it becomes ready.',
+        { id: 'pending-channel-wait' },
+      );
+      return;
+    }
+    if (nodeState === 'error' || availableL2Ckb < bidCkb) {
+      setShowL2Prompt(true);
+      return;
     }
     setBusy(true);
     setError(null);
@@ -265,6 +284,17 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     : null;
   const requiredBidOrPendingCkb = Math.max(minimum, bidCkb || 0);
   const hasBidLiquidity = readyChannels.length > 0 && availableL2Ckb >= requiredBidOrPendingCkb;
+
+  useEffect(() => {
+    if (!detail || !canBid || !connectedAddress || !apiToken) return;
+    if (nodeState !== 'ready' && nodeState !== 'error') return;
+    if (pendingChannels.length > 0) return;
+    if (availableL2Ckb >= minimum) return;
+    const promptKey = `${auctionId}:${connectedAddress}`;
+    if (dismissedAutoPromptRef.current === promptKey) return;
+    dismissedAutoPromptRef.current = promptKey;
+    setShowL2Prompt(true);
+  }, [detail, canBid, connectedAddress, apiToken, nodeState, pendingChannels.length, availableL2Ckb, minimum, auctionId]);
 
   const statusPillClass =
     room.status === 'ACTIVE' ? 'status-live' : room.status === 'SETTLED' ? 'status-settled' : 'status-ending_soon';
@@ -701,6 +731,26 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
           </div>
         </div>
       </div>
+
+      <L2FundingPromptModal
+        isOpen={showL2Prompt}
+        roomTitle={room.title}
+        requiredCkb={requiredBidOrPendingCkb}
+        availableL2Ckb={availableL2Ckb}
+        l1BalanceCkb={l1BalanceCkb}
+        nodeState={nodeState}
+        nodeError={nodeError}
+        pendingChannelCount={pendingChannels.length}
+        onClose={() => setShowL2Prompt(false)}
+        onNavigateToDeposit={(suggestedDepositCkb) => {
+          setShowL2Prompt(false);
+          openWalletModal({
+            focusDeposit: true,
+            suggestedDepositCkb,
+            promptMessage: `Deposit to Fiber L2 to bid in "${room.title}" (minimum ${formatCkb(requiredBidOrPendingCkb)}).`,
+          });
+        }}
+      />
     </section>
   );
 }
