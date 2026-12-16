@@ -6,6 +6,7 @@ import { ccc } from '@ckb-ccc/connector-react';
 import { DEFAULT_NETWORK } from '@/lib/network';
 import type { CccWalletSignerLike } from '@/lib/fiberBrowserClient';
 import { FiberBrowserNodeProvider } from './FiberBrowserNodeContext';
+import { ToastProvider, useToast } from './ToastContext';
 import { Header } from './Header';
 import { NetworkBanner } from './NetworkBanner';
 import { Footer } from './Footer';
@@ -49,19 +50,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ccc.Provider
-      name="BidLock"
-      icon="/favicon.svg"
-      {...(mainnetClient ? { defaultClient: mainnetClient } : {})}
-    >
-      <AppShellInner>{children}</AppShellInner>
-    </ccc.Provider>
+    <ToastProvider>
+      <ccc.Provider
+        name="BidLock"
+        icon="/favicon.svg"
+        {...(mainnetClient ? { defaultClient: mainnetClient } : {})}
+      >
+        <AppShellInner>{children}</AppShellInner>
+      </ccc.Provider>
+    </ToastProvider>
   );
 }
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const { open: openCcc, disconnect: disconnectCcc, wallet } = ccc.useCcc();
   const signer = ccc.useSigner();
+  const toast = useToast();
   const [walletOpen, setWalletOpen] = useState(false);
   const [connectedAddress, setConnectedAddress] = useState<string | null>(null);
   const [connectedProvider, setConnectedProvider] = useState<string | null>(null);
@@ -128,8 +132,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         }
       } catch (error) {
         if (!cancelled) {
-          setAuthError(error instanceof Error ? error.message : 'Wallet verification failed');
+          const msg = error instanceof Error ? error.message : 'Wallet verification failed';
+          setAuthError(msg);
           setWalletOpen(true);
+          toast.error('Wallet Sign-In Failed', msg, { id: 'wallet-auth-error' });
         }
       } finally {
         if (!cancelled) setSigningIn(false);
@@ -154,6 +160,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     setSigningIn(false);
     attemptedAddress.current = null;
     sessionStorage.removeItem(SESSION_KEY);
+    toast.info('Wallet Disconnected', 'Your local session has been cleared.');
   };
 
   return (
