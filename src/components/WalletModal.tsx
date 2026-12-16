@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { AlertBanner } from './AlertBanner';
 import { useFiberBrowserNode } from './FiberBrowserNodeContext';
+import { useToast } from './ToastContext';
 import { explorerAddressUrl, explorerTxUrl } from '@/lib/network';
 import { formatCkb, shortenHash } from '@/utils/format';
 
@@ -13,10 +15,22 @@ interface WalletModalProps {
   authenticated: boolean;
   authError: string | null;
   signingIn: boolean;
+  focusDeposit?: boolean;
+  suggestedDepositCkb?: number;
+  promptMessage?: string;
   onClose: () => void;
   onOpenRealWallet: () => void;
   onRetrySignIn: () => void;
   onDisconnect: () => void;
+}
+
+function isIsolationErrorMessage(message: string | null): boolean {
+  if (!message) return false;
+  return (
+    message.includes('CROSS_ORIGIN_ISOLATION') ||
+    message.includes('SharedArrayBuffer') ||
+    message.toLowerCase().includes('cross-origin isolation')
+  );
 }
 
 export function WalletModal({
@@ -26,6 +40,9 @@ export function WalletModal({
   authenticated,
   authError,
   signingIn,
+  focusDeposit = false,
+  suggestedDepositCkb,
+  promptMessage,
   onClose,
   onOpenRealWallet,
   onRetrySignIn,
@@ -44,25 +61,93 @@ export function WalletModal({
     busyAction,
     actionError,
     clearActionError,
+    refresh,
     openChannel,
     closeChannel,
     abandonChannel,
     resetNodeStore,
+    retryNode,
   } = useFiberBrowserNode();
-  const [depositCkb, setDepositCkb] = useState(700);
+  const toast = useToast();
+
+  const [depositCkb, setDepositCkb] = useState(suggestedDepositCkb ?? 700);
   const [lastFundingTx, setLastFundingTx] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [copiedAddr, setCopiedAddr] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const depositSectionRef = useRef<HTMLDivElement | null>(null);
+  const notifiedNodeErrRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    if (isOpen && suggestedDepositCkb && suggestedDepositCkb >= 100) {
+      setDepositCkb(suggestedDepositCkb);
+    }
+  }, [isOpen, suggestedDepositCkb]);
+
+  useEffect(() => {
+    if (!isOpen || !focusDeposit || !depositSectionRef.current) return;
+    const timer = window.setTimeout(() => {
+      depositSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, focusDeposit, nodeState]);
+
+  useEffect(() => {
+    if (nodeState === 'error' && nodeError && notifiedNodeErrRef.current !== nodeError) {
+      notifiedNodeErrRef.current = nodeError;
+      if (isOpen) {
+        const isIso = isIsolationErrorMessage(nodeError);
+        toast.error(
+          isIso ? 'Browser Isolation Required' : 'Fiber WASM Node Error',
+          isIso
+            ? 'Cross-origin isolation (SharedArrayBuffer) is needed. Hard-reload or open over HTTPS.'
+            : nodeError,
+          { id: 'fiber-wasm-node-error' },
+        );
+      }
+    }
+    if (nodeState === 'ready') {
+      notifiedNodeErrRef.current = null;
+    }
+  }, [isOpen, nodeState, nodeError, toast]);
+
   if (!isOpen) return null;
+
+  const handleCopyAddress = async () => {
+    if (!connectedAddress) return;
+    try {
+      await navigator.clipboard.writeText(connectedAddress);
+      setCopiedAddr(true);
+      toast.success('Address Copied', shortenHash(connectedAddress, 10, 8));
+      window.setTimeout(() => setCopiedAddr(false), 1800);
+    } catch {
+      toast.warning('Clipboard Blocked', 'Copy your address directly from the explorer link.');
+    }
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+      toast.info('Balances Refreshed', 'Synced latest L1 & Fiber L2 channel state.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleOpenChannel = async () => {
     clearActionError();
@@ -71,8 +156,14 @@ export function WalletModal({
     try {
       const res = await openChannel(depositCkb);
       setLastFundingTx(res.fundingTxHash);
+      toast.success(
+        'Fiber Channel Opening',
+        `Signed ${formatCkb(depositCkb)} funding tx (${shortenHash(res.fundingTxHash, 8, 6)}). Confirming on L1 (~20–40s).`,
+      );
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Failed to open Fiber channel');
+      const msg = err instanceof Error ? err.message : 'Failed to open Fiber channel';
+      setLocalError(msg);
+      toast.error('Channel Open Failed', msg);
     }
   };
 
@@ -81,8 +172,11 @@ export function WalletModal({
     setLocalError(null);
     try {
       await closeChannel(channelId);
+      toast.success('Channel Closing', 'Cooperative shutdown sent. Remaining CKB will return to your L1 wallet.');
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Failed to close Fiber channel');
+      const msg = err instanceof Error ? err.message : 'Failed to close Fiber channel';
+      setLocalError(msg);
+      toast.error('Channel Close Failed', msg);
     }
   };
 
@@ -91,8 +185,11 @@ export function WalletModal({
     setLocalError(null);
     try {
       await abandonChannel(channelId);
+      toast.info('Pending Channel Cancelled', 'Removed unconfirmed pending channel.');
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Failed to abandon pending channel');
+      const msg = err instanceof Error ? err.message : 'Failed to abandon pending channel';
+      setLocalError(msg);
+      toast.error('Cancel Pending Failed', msg);
     }
   };
 
@@ -101,52 +198,100 @@ export function WalletModal({
     setLocalError(null);
     try {
       await resetNodeStore();
+      toast.info('Local Node Store Reset', 'Cleared pending IndexedDB cache and restarting light node.');
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Failed to reset local WASM store');
+      const msg = err instanceof Error ? err.message : 'Failed to reset local WASM store';
+      setLocalError(msg);
+      toast.error('Store Reset Failed', msg);
     }
   };
 
   const displayError = localError ?? actionError ?? nodeError;
+  const isIsoError = isIsolationErrorMessage(displayError);
+
+  const nodeStatusLabel =
+    nodeState === 'ready'
+      ? peerConnected
+        ? 'Connected to Coordinator'
+        : 'Ready · Connecting Peer...'
+      : nodeState === 'starting'
+        ? 'Starting Light Node...'
+        : nodeState === 'error'
+          ? isIsoError
+            ? 'Cross-Origin Isolation Needed'
+            : 'Node Connection Error'
+          : networkInfo.coordinator
+            ? 'Initializing...'
+            : 'Coordinator Offline';
+
+  const statusDotClass =
+    nodeState === 'ready' ? 'is-ready' : nodeState === 'error' ? 'is-error' : 'is-starting';
+
+  const estimatedSpendableCkb = Math.max(0, (Number.isFinite(depositCkb) ? depositCkb : 0) - 100);
 
   return (
-    <div className="wallet-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
+    <div
+      className="wallet-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="wallet-modal-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div className="wallet-modal-card">
         <div className="wallet-modal-head">
           <div>
-            <span className="section-kicker">Non-Custodial Signer &amp; Fiber Light Node</span>
-            <h2 id="wallet-modal-title">Connect CKB Wallet</h2>
+            <span className="section-kicker">
+              {connectedAddress ? 'Fiber L2 Wallet' : 'Non-Custodial Wallet'}
+            </span>
+            <h2 id="wallet-modal-title">
+              {connectedAddress ? 'Wallet & Fiber L2' : 'Connect CKB Wallet'}
+            </h2>
           </div>
           <button type="button" className="wallet-close-btn" onClick={onClose} aria-label="Close wallet dialog">
             <Icon name="close" size={18} />
           </button>
         </div>
 
-        <p className="wallet-modal-sub">
-          Sign in with JoyID, MetaMask, OKX, or another CCC wallet. Bids run from your own In-Browser{' '}
-          <code>fiber-wasm</code> light node; outbids refund in &lt;1s with 0 L1 gas.
-        </p>
+        {!connectedAddress && (
+          <p className="wallet-modal-sub">
+            Connect MetaMask, JoyID, or OKX to bid off-chain on Fiber L2 with 0 gas.
+          </p>
+        )}
 
         {connectedAddress ? (
           <>
-            <div className="wallet-connected-banner">
+            <div className="wallet-identity-bar">
               <div className="wallet-connected-copy">
                 <small>
                   {signingIn
                     ? 'Waiting for wallet signature...'
                     : authenticated
-                      ? `Verified signer${connectedProvider ? ` (${connectedProvider})` : ''}`
-                      : 'Signature required'}
+                      ? `Verified Signer · ${connectedProvider ?? 'CKB Wallet'}`
+                      : 'Signature Required'}
                 </small>
-                <strong title={connectedAddress}>
+                <div className="wallet-addr-row">
                   <a
                     href={explorerAddressUrl(connectedAddress, networkInfo.explorerBaseUrl)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inspector-tx-link"
+                    className="inspector-tx-link wallet-addr-link"
+                    title={connectedAddress}
                   >
-                    {shortenHash(connectedAddress, 10, 8)} ↗
+                    {shortenHash(connectedAddress, 10, 8)} <Icon name="external-link" size={13} />
                   </a>
-                </strong>
+                  <button
+                    type="button"
+                    className="wallet-copy-btn"
+                    onClick={() => void handleCopyAddress()}
+                    title="Copy CKB address"
+                    aria-label="Copy CKB address"
+                  >
+                    <Icon name={copiedAddr ? 'check' : 'copy'} size={13} />
+                    <span>{copiedAddr ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
               </div>
               <div className="bid-console-actions">
                 {!authenticated && !signingIn && (
@@ -167,54 +312,98 @@ export function WalletModal({
               </div>
             </div>
 
+            {authError && (
+              <AlertBanner
+                variant="error"
+                title="Sign-In Error"
+                message={authError}
+                action={!authenticated && !signingIn ? { label: 'Retry Sign-In', onClick: onRetrySignIn } : undefined}
+              />
+            )}
+
             {authenticated && (
               <div className="browser-fiber-panel" translate="no">
-                <div className="browser-fiber-head">
-                  <div>
-                    <small>In-Browser Fiber WASM Node</small>
-                    <strong>
-                      {nodeState === 'ready'
-                        ? peerConnected
-                          ? 'Ready · Peered with Coordinator WSS'
-                          : 'Ready · Connecting to Coordinator WSS...'
-                        : nodeState === 'starting'
-                          ? 'Starting fiber-wasm workers...'
-                          : nodeState === 'error'
-                            ? 'WASM Node Error'
-                            : networkInfo.coordinator
-                              ? 'Initializing...'
-                              : 'Coordinator Peer Not Configured'}
-                    </strong>
+                <div className="wallet-node-bar">
+                  <div className="wallet-node-status">
+                    <span className={`wallet-status-dot ${statusDotClass}`} aria-hidden="true" />
+                    <div>
+                      <small>In-Browser Fiber Light Node</small>
+                      <strong>{nodeStatusLabel}</strong>
+                    </div>
                   </div>
-                  <span className={`room-status-pill ${nodeState === 'ready' ? 'status-live' : 'status-ending_soon'}`}>
-                    {networkInfo.network.toUpperCase()} · {networkInfo.fiberCurrency}
-                  </span>
+                  <div className="wallet-node-tools">
+                    <span className={`room-status-pill ${nodeState === 'ready' ? 'status-live' : 'status-ending_soon'}`}>
+                      {networkInfo.network.toUpperCase()} · {networkInfo.fiberCurrency}
+                    </span>
+                    <button
+                      type="button"
+                      className="wallet-refresh-btn"
+                      onClick={() => void handleRefresh()}
+                      disabled={refreshing}
+                      aria-label="Refresh L1 and L2 balances"
+                      title="Refresh balances"
+                    >
+                      <Icon name="refresh" size={14} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="browser-fiber-balances">
                   <div>
-                    <small>Wallet L1 Balance</small>
+                    <small>Wallet L1</small>
                     <strong>{l1BalanceCkb === null ? 'Loading...' : formatCkb(l1BalanceCkb)}</strong>
                   </div>
-                  <div>
-                    <small>Spendable L2 Channel</small>
+                  <div className="is-l2-highlight">
+                    <small>Spendable L2</small>
                     <strong>{formatCkb(availableL2Ckb)}</strong>
                   </div>
                   <div>
-                    <small>Locked in Hold Bids</small>
+                    <small>Locked in Bids</small>
                     <strong>{formatCkb(lockedTlcCkb)}</strong>
                   </div>
                 </div>
 
+                {displayError && (
+                  <AlertBanner
+                    variant="error"
+                    title={
+                      isIsoError
+                        ? 'Browser Isolation Required for Fiber WASM'
+                        : nodeState === 'error'
+                          ? 'Fiber Node Error'
+                          : 'Channel Action Failed'
+                    }
+                    message={
+                      isIsoError
+                        ? 'Cross-origin isolation (SharedArrayBuffer) is not active in this tab yet. Hard-reload the page over HTTPS in Chrome, Brave, Edge, or Safari 15.2+.'
+                        : displayError
+                    }
+                    action={
+                      isIsoError
+                        ? { label: 'Reload Page', onClick: () => window.location.reload() }
+                        : nodeState === 'error'
+                          ? { label: 'Retry Node', onClick: retryNode }
+                          : undefined
+                    }
+                    secondaryAction={isIsoError ? { label: 'Retry Node', onClick: retryNode } : undefined}
+                    onDismiss={
+                      !isIsoError && (localError || actionError)
+                        ? () => {
+                            setLocalError(null);
+                            clearActionError();
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+
                 {pendingChannels.length > 0 && (
                   <div className="channel-list-box">
                     {pendingChannels.map((ch) => (
-                      <div key={ch.channel_id} className="channel-row">
+                      <div key={ch.channel_id} className="channel-row is-pending">
                         <div>
-                          <small>Pending Channel {shortenHash(ch.channel_id, 8, 6)}</small>
-                          <strong>
-                            Confirming on CKB L1 (~20–40s): {ch.state?.state_name ?? 'PENDING'}
-                          </strong>
+                          <small>Pending Channel · {shortenHash(ch.channel_id, 8, 6)}</small>
+                          <strong>Confirming on L1 (~20–40s): {ch.state?.state_name ?? 'PENDING'}</strong>
                         </div>
                         <div className="bid-console-actions">
                           <button
@@ -233,7 +422,7 @@ export function WalletModal({
                               title="Clear unconfirmed pending channel from browser IndexedDB"
                               onClick={() => void handleResetStore()}
                             >
-                              Reset Pending DB
+                              Reset DB
                             </button>
                           )}
                         </div>
@@ -250,10 +439,10 @@ export function WalletModal({
                       return (
                         <div key={ch.channel_id} className="channel-row">
                           <div>
-                            <small>Ready Channel {shortenHash(ch.channel_id, 8, 6)}</small>
+                            <small>Ready Channel · {shortenHash(ch.channel_id, 8, 6)}</small>
                             <strong>
                               {formatCkb(localCkb)} available
-                              {pendingOutCkb > 0 ? ` · ${formatCkb(pendingOutCkb)} hold locked` : ''}
+                              {pendingOutCkb > 0 ? ` · ${formatCkb(pendingOutCkb)} locked` : ''}
                             </strong>
                           </div>
                           <button
@@ -276,20 +465,26 @@ export function WalletModal({
                 )}
 
                 {networkInfo.coordinator && nodeState === 'ready' && (
-                  <div className="open-channel-controls">
-                    <label>
-                      <span>Open / Top-Up Channel Deposit (CKB · 1x L1 Sign)</span>
-                      <div className="bid-input-wrap">
-                        <input
-                          type="number"
-                          min={100}
-                          step={50}
-                          value={depositCkb}
-                          onChange={(e) => setDepositCkb(Number(e.target.value))}
-                        />
-                        <span>CKB (~62 CKB reserve)</span>
-                      </div>
-                    </label>
+                  <div
+                    ref={depositSectionRef}
+                    className={`wallet-deposit-card${focusDeposit ? ' is-highlighted' : ''}`}
+                  >
+                    {promptMessage && <AlertBanner variant="info" compact message={promptMessage} />}
+                    <div className="wallet-deposit-head">
+                      <strong>Deposit to Fiber L2 Channel</strong>
+                      <small>1x L1 signature · ~100 CKB channel reserve</small>
+                    </div>
+                    <div className="bid-input-wrap">
+                      <input
+                        type="number"
+                        min={100}
+                        step={50}
+                        value={depositCkb}
+                        onChange={(e) => setDepositCkb(Number(e.target.value))}
+                        aria-label="Fiber L2 channel deposit in CKB"
+                      />
+                      <span>≈ {formatCkb(estimatedSpendableCkb)} spendable</span>
+                    </div>
                     <div className="calc-presets">
                       {[450, 700, 1000, 2000].map((preset) => (
                         <button
@@ -298,7 +493,7 @@ export function WalletModal({
                           className={depositCkb === preset ? 'is-active' : ''}
                           onClick={() => setDepositCkb(preset)}
                         >
-                          {preset} CKB
+                          {preset.toLocaleString()} CKB
                         </button>
                       ))}
                     </div>
@@ -308,50 +503,52 @@ export function WalletModal({
                       disabled={Boolean(busyAction)}
                       onClick={() => void handleOpenChannel()}
                     >
-                      {busyAction ?? `Open ${formatCkb(depositCkb)} Fiber Channel (1x Wallet Sign)`}
+                      {busyAction ?? `Deposit ${formatCkb(depositCkb)} to Fiber L2 (1x Sign)`}
                     </button>
                   </div>
                 )}
 
                 {lastFundingTx && (
-                  <p className="preview-sub">
-                    Channel funding tx:{' '}
-                    <a
-                      href={explorerTxUrl(lastFundingTx, networkInfo.explorerBaseUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inspector-tx-link"
-                    >
-                      {shortenHash(lastFundingTx, 10, 8)} ↗
-                    </a>
-                  </p>
-                )}
-
-                {displayError && (
-                  <p className="wallet-auth-error" role="alert">
-                    {displayError}
-                  </p>
+                  <AlertBanner
+                    variant="success"
+                    compact
+                    title="Channel Funding Broadcast"
+                    message={`Tx ${shortenHash(lastFundingTx, 10, 8)} is confirming on CKB L1 (~20–40s).`}
+                    action={{
+                      label: 'View in Explorer ↗',
+                      onClick: () =>
+                        window.open(explorerTxUrl(lastFundingTx, networkInfo.explorerBaseUrl), '_blank', 'noreferrer'),
+                    }}
+                  />
                 )}
               </div>
             )}
           </>
         ) : (
-          <button type="button" className="button button-primary wallet-connect-cta" onClick={onOpenRealWallet}>
-            Connect &amp; Sign with Wallet
-          </button>
+          <>
+            {authError && <AlertBanner variant="error" title="Sign-In Error" message={authError} />}
+            <button type="button" className="button button-primary wallet-connect-cta" onClick={onOpenRealWallet}>
+              Connect &amp; Sign with Wallet <Icon name="wallet" size={16} />
+            </button>
+            <div className="wallet-steps-mini" aria-label="How Fiber auctions work">
+              <div>
+                <span>01</span>
+                <strong>Connect</strong>
+                <small>1x signature</small>
+              </div>
+              <div>
+                <span>02</span>
+                <strong>Deposit L2</strong>
+                <small>Open channel</small>
+              </div>
+              <div>
+                <span>03</span>
+                <strong>Instant Bids</strong>
+                <small>0 L1 gas</small>
+              </div>
+            </div>
+          </>
         )}
-
-        {authError && (
-          <p className="wallet-auth-error" role="alert">
-            {authError}
-          </p>
-        )}
-
-        <ul className="wallet-hint-list">
-          <li>Open a Fiber channel once from MetaMask or JoyID, then place unlimited &lt;1s zero-gas bids.</li>
-          <li>Outbid holds cancel immediately back to your Spendable L2 balance.</li>
-          <li>Winning seller payout settles directly to the seller&apos;s L1 CKB address at auction close.</li>
-        </ul>
       </div>
     </div>
   );

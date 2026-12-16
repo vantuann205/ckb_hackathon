@@ -15,12 +15,18 @@ import { GlobalEffects } from './GlobalEffects';
 
 const SESSION_KEY = 'bidlock-session';
 
+export interface WalletModalOpenOptions {
+  focusDeposit?: boolean;
+  suggestedDepositCkb?: number;
+  promptMessage?: string;
+}
+
 interface WalletContextValue {
   connectedAddress: string | null;
   connectedProvider: string | null;
   apiToken: string | null;
   authError: string | null;
-  openWalletModal: () => void;
+  openWalletModal: (options?: WalletModalOpenOptions | React.SyntheticEvent) => void;
 }
 
 const WalletContext = createContext<WalletContextValue>({
@@ -67,6 +73,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const signer = ccc.useSigner();
   const toast = useToast();
   const [walletOpen, setWalletOpen] = useState(false);
+  const [walletModalOptions, setWalletModalOptions] = useState<WalletModalOpenOptions | null>(null);
   const [connectedAddress, setConnectedAddress] = useState<string | null>(null);
   const [connectedProvider, setConnectedProvider] = useState<string | null>(null);
   const [apiToken, setApiToken] = useState<string | null>(null);
@@ -163,6 +170,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     toast.info('Wallet Disconnected', 'Your local session has been cleared.');
   };
 
+  const openWalletModal = (options?: unknown) => {
+    if (
+      options &&
+      typeof options === 'object' &&
+      ('focusDeposit' in options || 'suggestedDepositCkb' in options || 'promptMessage' in options)
+    ) {
+      setWalletModalOptions(options as WalletModalOpenOptions);
+    } else {
+      setWalletModalOptions(null);
+    }
+    setWalletOpen(true);
+  };
+
   return (
     <WalletContext.Provider
       value={{
@@ -170,7 +190,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         connectedProvider,
         apiToken,
         authError,
-        openWalletModal: () => setWalletOpen(true),
+        openWalletModal,
       }}
     >
       <FiberBrowserNodeProvider
@@ -186,7 +206,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           connectedAddress={apiToken ? connectedAddress : null}
           signingIn={signingIn}
           hasAuthError={Boolean(authError && connectedAddress && !apiToken)}
-          onOpenWallet={() => setWalletOpen(true)}
+          onOpenWallet={() => openWalletModal()}
         />
         <NetworkBanner />
         <main id="main-content" tabIndex={-1}>
@@ -202,7 +222,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           authenticated={Boolean(apiToken)}
           authError={authError}
           signingIn={signingIn}
-          onClose={() => setWalletOpen(false)}
+          focusDeposit={Boolean(walletModalOptions?.focusDeposit)}
+          suggestedDepositCkb={walletModalOptions?.suggestedDepositCkb}
+          promptMessage={walletModalOptions?.promptMessage}
+          onClose={() => {
+            setWalletOpen(false);
+            setWalletModalOptions(null);
+          }}
           onOpenRealWallet={() => {
             setWalletMode('real');
             setAuthError(null);
