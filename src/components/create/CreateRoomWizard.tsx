@@ -5,8 +5,10 @@ import Link from 'next/link';
 import type { RoomCategory } from '@/types/auction';
 import { calculateFeeSplit, ckbToUsd, formatCkb, formatUsd } from '@/utils/format';
 import { Icon } from '../Icon';
+import { AlertBanner } from '../AlertBanner';
 import { useWallet } from '../AppShell';
 import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
+import { useToast } from '../ToastContext';
 import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
 
 const CATEGORIES: RoomCategory[] = ['Spore NFT', 'Node Pass', 'Collectibles', 'OTC Bundle'];
@@ -22,6 +24,7 @@ export function CreateRoomWizard() {
     openChannel,
     payHoldInvoice,
   } = useFiberBrowserNode();
+  const toast = useToast();
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState('CKB Genesis Ranger Spore #108');
   const [category, setCategory] = useState<RoomCategory>('Spore NFT');
@@ -48,13 +51,22 @@ export function CreateRoomWizard() {
 
   const handleCreateRoom = async () => {
     if (!connectedAddress) { openWalletModal(); return; }
-    if (!apiToken) { setError(authError ?? 'Wallet login is still connecting to the backend.'); return; }
+    if (!apiToken) {
+      const msg = authError ?? 'Wallet login is still connecting to the backend.';
+      setError(msg);
+      toast.warning('Wallet Sign-In Pending', msg);
+      return;
+    }
     if (!Number.isFinite(reserveCkb) || reserveCkb < 10) {
-      setError('Reserve price must be at least 10 CKB.');
+      const msg = 'Reserve price must be at least 10 CKB.';
+      setError(msg);
+      toast.warning('Invalid Reserve Price', msg);
       return;
     }
     if (!Number.isFinite(minIncrementCkb) || minIncrementCkb < 1) {
-      setError('Minimum bid increment must be at least 1 CKB.');
+      const msg = 'Minimum bid increment must be at least 1 CKB.';
+      setError(msg);
+      toast.warning('Invalid Increment', msg);
       return;
     }
     setBusy(true); setError(null);
@@ -69,7 +81,12 @@ export function CreateRoomWizard() {
       });
       setCreatedAuctionId(result.auction.id);
       setBondInvoice(result.invoice);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create room'); }
+      toast.info('Bond Invoice Generated', `Lock ${formatCkb(sellerBondCkb)} via Fiber L2 to activate your room.`);
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : 'Could not create room';
+      setError(msg);
+      toast.error('Room Creation Failed', msg);
+    }
     finally { setBusy(false); }
   };
 
@@ -80,21 +97,27 @@ export function CreateRoomWizard() {
         const res = await api<{ status: string }>(`/api/invoices/${bondInvoice.paymentHash}/status`, { token: apiToken });
         if (res.status === 'ACCEPTED') {
           setLaunched(true);
+          toast.success('Auction Room Live!', 'Seller Bond Hold Invoice verified.');
         } else if (res.status === 'CANCELLED' || res.status === 'EXPIRED') {
-          setError(`Bond invoice ${res.status.toLowerCase()}.`);
+          const msg = `Bond invoice ${res.status.toLowerCase()}.`;
+          setError(msg);
+          toast.warning('Bond Invoice Closed', msg);
         }
-      } catch { /* manual verify and testnet buyer pay remain available */ }
+      } catch { /* manual verify and external fiber pay remain available */ }
     }, 3000);
     return () => window.clearInterval(poll);
-  }, [bondInvoice, launched, apiToken]);
+  }, [bondInvoice, launched, apiToken, toast]);
 
   const handleOpenBondChannel = async () => {
     setBusy(true);
     setError(null);
     try {
       await openChannel(bondDepositCkb);
+      toast.success('Fiber Channel Opening', `Signed ${formatCkb(bondDepositCkb)} channel tx. Confirming on L1 (~20–40s).`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not open Fiber channel');
+      const msg = cause instanceof Error ? cause.message : 'Could not open Fiber channel';
+      setError(msg);
+      toast.error('Channel Open Failed', msg);
     } finally {
       setBusy(false);
     }
@@ -107,8 +130,11 @@ export function CreateRoomWizard() {
     try {
       await payHoldInvoice(bondInvoice.paymentRequest, bondInvoice.paymentHash, apiToken);
       setLaunched(true);
+      toast.success('Auction Room Live!', `${formatCkb(sellerBondCkb)} Seller Bond locked via Fiber WASM.`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not pay bond via In-Browser Fiber node');
+      const msg = cause instanceof Error ? cause.message : 'Could not pay bond via In-Browser Fiber node';
+      setError(msg);
+      toast.error('Bond Payment Failed', msg);
     } finally {
       setBusy(false);
     }
@@ -120,7 +146,12 @@ export function CreateRoomWizard() {
     try {
       await api(`/api/invoices/${bondInvoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
       setLaunched(true);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not confirm bond'); }
+      toast.success('Auction Room Live!', 'External Seller Bond payment verified.');
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : 'Could not confirm bond';
+      setError(msg);
+      toast.error('Bond Verification Failed', msg);
+    }
     finally { setBusy(false); }
   };
 
@@ -289,6 +320,22 @@ export function CreateRoomWizard() {
                   <p>
                     Required Bond: <strong>{formatCkb(sellerBondCkb)}</strong> (5% of reserve, min 300 CKB). Automatically released upon CKB L1 settlement.
                   </p>
+                  {connectedAddress && apiToken && !hasReadyLiquidity && pendingChannels.length === 0 && (
+                    <AlertBanner
+                      variant="warning"
+                      title="Fiber L2 Balance Required for Seller Bond"
+                      message={`Your spendable Fiber L2 balance (${formatCkb(availableL2Ckb)}) is below the ${formatCkb(sellerBondCkb)} seller bond. Deposit at least ${formatCkb(bondDepositCkb)} once from your wallet.`}
+                      action={{
+                        label: 'Open Deposit Modal →',
+                        onClick: () =>
+                          openWalletModal({
+                            focusDeposit: true,
+                            suggestedDepositCkb: bondDepositCkb,
+                            promptMessage: `Deposit to Fiber L2 to lock your ${formatCkb(sellerBondCkb)} Seller Bond.`,
+                          }),
+                      }}
+                    />
+                  )}
                   <div className="sheet-hash-box">
                     {bondInvoice?.paymentRequest ?? 'Create the room to generate a Fiber hold invoice.'}
                   </div>
@@ -365,7 +412,14 @@ export function CreateRoomWizard() {
                   </button>
                 )}
               </div>
-              {error && <p role="alert">{error}</p>}
+              {error && (
+                <AlertBanner
+                  variant="error"
+                  title="Could Not Continue"
+                  message={error}
+                  onDismiss={() => setError(null)}
+                />
+              )}
             </div>
           )}
         </div>
