@@ -149,13 +149,29 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
               </>
             ) : connectedAddress ? (
               <>
-                <span className="wallet-dot" aria-hidden="true" />
+                <span
+                  className={`wallet-dot${
+                    nodeState === 'error'
+                      ? ' is-error'
+                      : nodeState === 'ready' && availableL2Ckb === 0
+                        ? ' is-warn'
+                        : ''
+                  }`}
+                  aria-hidden="true"
+                />
                 <span>{shortenHash(connectedAddress, 6, 4)}</span>
-                {nodeState === 'ready' && (
-                  <span className="l2-balance-pill" translate="no">
+                {nodeState === 'error' ? (
+                  <span className="l2-balance-pill is-error" translate="no">
+                    Node Error
+                  </span>
+                ) : nodeState === 'ready' ? (
+                  <span
+                    className={`l2-balance-pill${availableL2Ckb === 0 ? ' is-warn' : ''}`}
+                    translate="no"
+                  >
                     L2: {formatCkb(availableL2Ckb)}
                   </span>
-                )}
+                ) : null}
               </>
             ) : (
               <>

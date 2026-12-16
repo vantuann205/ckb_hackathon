@@ -3,10 +3,12 @@
 import React from 'react';
 import Link from 'next/link';
 import { Icon } from './Icon';
+import { useWallet } from './AppShell';
 import { useFiberBrowserNode } from './FiberBrowserNodeContext';
 import { formatCkb } from '@/utils/format';
 
 export function NetworkBanner() {
+  const { openWalletModal } = useWallet();
   const { networkInfo, nodeState, availableL2Ckb } = useFiberBrowserNode();
   const isMainnet = networkInfo.network === 'mainnet';
 
@@ -20,6 +22,32 @@ export function NetworkBanner() {
         {nodeState === 'ready' && (
           <>
             {' '}· <span translate="no">Browser L2: {formatCkb(availableL2Ckb)}</span>
+            {availableL2Ckb === 0 && (
+              <>
+                {' '}·{' '}
+                <button
+                  type="button"
+                  className="banner-inline-btn"
+                  onClick={() =>
+                    openWalletModal({
+                      focusDeposit: true,
+                      suggestedDepositCkb: 700,
+                      promptMessage: 'Deposit to your In-Browser Fiber L2 channel to unlock instant zero-gas bidding.',
+                    })
+                  }
+                >
+                  Deposit L2 <Icon name="arrow-right" size={13} />
+                </button>
+              </>
+            )}
+          </>
+        )}
+        {nodeState === 'error' && (
+          <>
+            {' '}·{' '}
+            <button type="button" className="banner-inline-btn is-error" onClick={() => openWalletModal()}>
+              Fix Node <Icon name="alert-circle" size={13} />
+            </button>
           </>
         )}
         {' · '}

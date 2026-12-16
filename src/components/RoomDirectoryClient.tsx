@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { RoomCategory, RoomStatus } from '@/types/auction';
 import { ckbToUsd, formatCkb, formatCountdown, formatUsd } from '@/utils/format';
 import { Icon } from './Icon';
+import { AlertBanner } from './AlertBanner';
 import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
 
 const STATUS_FILTERS: Array<{ label: string; value: 'ALL' | RoomStatus }> = [
@@ -152,7 +153,13 @@ export function RoomDirectoryClient() {
         ))}
       </div>
 
-      {apiError && <p role="alert">Coordinator unavailable: {apiError}</p>}
+      {apiError && (
+        <AlertBanner
+          variant="error"
+          title="Coordinator Unavailable"
+          message={apiError}
+        />
+      )}
 
       {loading && !apiError && (
         <div className="empty-rooms-state">
