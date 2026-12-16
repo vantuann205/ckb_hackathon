@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useWallet } from '../AppShell';
 import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
+import { AlertBanner } from '../AlertBanner';
 import { L2FundingPromptModal } from '../L2FundingPromptModal';
 import { explorerTxUrl } from '@/lib/network';
 import { Icon } from '../Icon';
@@ -140,7 +141,9 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
         }
         if (result.status === 'CANCELLED' || result.status === 'EXPIRED') {
           setInvoice(null);
-          setError(`Invoice ${result.status.toLowerCase()}.`);
+          const msg = `Invoice ${result.status.toLowerCase()}.`;
+          setError(msg);
+          toast.warning('Hold Invoice Closed', msg, { id: `inv-${invoice.paymentHash}` });
         }
       } catch {
         /* Detail polling and manual verify remain available. */
@@ -165,9 +168,9 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       const inc = shannonsToCkb(detail.auction.minIncrementShannons);
       const min = h ? Math.max(r, h + inc) : r;
       if (!Number.isFinite(bidCkb) || bidCkb < min) {
-        setError(
-          `Bid must be at least ${formatCkb(min)}${h ? ` (current ${formatCkb(h)} + min step ${formatCkb(inc)})` : ' (reserve price)'}.`,
-        );
+        const msg = `Bid must be at least ${formatCkb(min)}${h ? ` (current ${formatCkb(h)} + min step ${formatCkb(inc)})` : ' (reserve price)'}.`;
+        setError(msg);
+        toast.warning('Bid Below Minimum', msg);
         return;
       }
     }
@@ -193,9 +196,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       });
       setInvoice(result.invoice);
       setCopiedInvoice(false);
+      toast.info('Hold Invoice Ready', `Lock ${formatCkb(bidCkb)} via your In-Browser Fiber node (0 gas).`);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not create bid');
+      const msg = cause instanceof Error ? cause.message : 'Could not create bid';
+      setError(msg);
+      toast.error('Could Not Create Bid', msg);
     } finally {
       setBusy(false);
     }
@@ -207,8 +213,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     try {
       const amount = Math.max(channelDepositCkb, Math.ceil((requiredCkb + 80) / 50) * 50);
       await openChannel(amount);
+      toast.success('Fiber Channel Opening', `Signed ${formatCkb(amount)} channel tx. Confirming on L1 (~20–40s).`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not open Fiber channel');
+      const msg = cause instanceof Error ? cause.message : 'Could not open Fiber channel';
+      setError(msg);
+      toast.error('Channel Open Failed', msg);
     } finally {
       setBusy(false);
     }
@@ -221,9 +230,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     try {
       await payHoldInvoice(invoice.paymentRequest, invoice.paymentHash, apiToken);
       setInvoice(null);
+      toast.success('Bid Locked on Fiber L2', `${formatCkb(bidCkb)} Hold Invoice locked with 0 L1 gas.`);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not pay invoice via In-Browser Fiber node');
+      const msg = cause instanceof Error ? cause.message : 'Could not pay invoice via In-Browser Fiber node';
+      setError(msg);
+      toast.error('Fiber Payment Failed', msg);
     } finally {
       setBusy(false);
     }
@@ -236,9 +248,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     try {
       await api(`/api/invoices/${invoice.paymentHash}/accept`, { method: 'POST', token: apiToken });
       setInvoice(null);
+      toast.success('Payment Verified', 'Bid hold confirmed on Coordinator.');
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not accept invoice');
+      const msg = cause instanceof Error ? cause.message : 'Could not accept invoice';
+      setError(msg);
+      toast.error('Verification Failed', msg);
     } finally {
       setBusy(false);
     }
@@ -249,9 +264,10 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     try {
       await navigator.clipboard.writeText(invoice.paymentRequest);
       setCopiedInvoice(true);
+      toast.success('Invoice Copied', 'Copied Fiber Hold Invoice string.');
       window.setTimeout(() => setCopiedInvoice(false), 2000);
     } catch {
-      /* Clipboard unavailable. */
+      toast.warning('Clipboard Blocked', 'Select and copy the invoice string manually.');
     }
   };
 
@@ -296,6 +312,8 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     setShowL2Prompt(true);
   }, [detail, canBid, connectedAddress, apiToken, nodeState, pendingChannels.length, availableL2Ckb, minimum, auctionId]);
 
+  const networkLabel = networkInfo.network === 'mainnet' ? 'CKB Mainnet' : 'CKB Pudge Testnet';
+  const suggestedTopUpCkb = Math.max(450, Math.ceil((requiredBidOrPendingCkb + 120) / 50) * 50);
   const statusPillClass =
     room.status === 'ACTIVE' ? 'status-live' : room.status === 'SETTLED' ? 'status-settled' : 'status-ending_soon';
 
@@ -365,7 +383,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
         </div>
         <div className="live-flow-step">
           <small>03 · Instant Outbid / L1 Finality</small>
-          <span>Auto-refunded if outbid, or settled on CKB Testnet</span>
+          <span>Auto-refunded if outbid, or settled on {networkLabel}</span>
         </div>
       </div>
 
@@ -446,6 +464,40 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   ))}
                 </div>
 
+                {connectedAddress && apiToken && (
+                  <div className="l2-balance-bar" translate="no">
+                    <div>
+                      <small>Your Spendable Fiber L2</small>
+                      <strong>{formatCkb(availableL2Ckb)}</strong>
+                    </div>
+                    {hasBidLiquidity ? (
+                      <span className="room-status-pill status-live">Ready to Bid</span>
+                    ) : pendingChannels.length > 0 ? (
+                      <button
+                        type="button"
+                        className="l2-topup-chip"
+                        onClick={() => openWalletModal({ focusDeposit: true })}
+                      >
+                        Confirming Channel...
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="l2-topup-chip is-shortfall"
+                        onClick={() =>
+                          openWalletModal({
+                            focusDeposit: true,
+                            suggestedDepositCkb: suggestedTopUpCkb,
+                            promptMessage: `Deposit to Fiber L2 to bid in "${room.title}" (minimum ${formatCkb(requiredBidOrPendingCkb)}).`,
+                          })
+                        }
+                      >
+                        Deposit {formatCkb(suggestedTopUpCkb)} L2 →
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <div className="bid-console-actions">
                   <button
                     type="button"
@@ -474,13 +526,14 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 </strong>
                 <p>
                   {room.status === 'SETTLED'
-                    ? 'The winning Fiber Hold Invoice was settled, outbid holds were cancelled, and the settlement memo is anchored on CKB Testnet.'
+                    ? `The winning Fiber Hold Invoice was settled, outbid holds were cancelled, and the settlement memo is anchored on ${networkLabel}.`
                     : 'Bidding window has ended. The coordinator worker is finalizing invoices and CKB L1 proof.'}
                 </p>
                 {explorerUrl && (
                   <div className="settled-explorer-row">
                     <a className="button button-primary" href={explorerUrl} target="_blank" rel="noreferrer">
-                      Inspect CKB Testnet Tx <Icon name="arrow-up-right" size={16} />
+                      Inspect {networkInfo.network === 'mainnet' ? 'CKB Mainnet' : 'CKB Testnet'} Tx{' '}
+                      <Icon name="arrow-up-right" size={16} />
                     </a>
                   </div>
                 )}
@@ -556,9 +609,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
             )}
 
             {error && (
-              <div className="live-error-banner" role="alert">
-                {error}
-              </div>
+              <AlertBanner
+                variant="error"
+                title="Bidding Error"
+                message={error}
+                onDismiss={() => setError(null)}
+              />
             )}
           </div>
 
@@ -639,7 +695,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   </div>
                   <div>
                     <small>Network</small>
-                    <strong>CKB Pudge Testnet</strong>
+                    <strong>{networkLabel}</strong>
                   </div>
                 </div>
               )}

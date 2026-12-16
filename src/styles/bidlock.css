@@ -2357,3 +2357,48 @@
     grid-template-columns: 1fr;
   }
 }
+
+.l2-balance-bar {
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.l2-balance-bar small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.l2-balance-bar strong {
+  font-family: var(--font-mono);
+  font-size: 0.94rem;
+}
+
+.l2-topup-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--info-border);
+  background: var(--info-bg);
+  color: var(--info);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.l2-topup-chip.is-shortfall {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.l2-topup-chip:hover {
+  transform: translateY(-1px);
+}
