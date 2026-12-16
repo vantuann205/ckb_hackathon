@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { api } from '@/lib/backend';
 import { ccc } from '@ckb-ccc/connector-react';
 import { DEFAULT_NETWORK } from '@/lib/network';
+import { shortenHash } from '@/utils/format';
 import type { CccWalletSignerLike } from '@/lib/fiberBrowserClient';
 import { FiberBrowserNodeProvider } from './FiberBrowserNodeContext';
 import { ToastProvider, useToast } from './ToastContext';
@@ -69,7 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
-  const { open: openCcc, disconnect: disconnectCcc, wallet } = ccc.useCcc();
+  const { isOpen: cccIsOpen, open: openCcc, close: closeCcc, disconnect: disconnectCcc, wallet } = ccc.useCcc();
   const signer = ccc.useSigner();
   const toast = useToast();
   const [walletOpen, setWalletOpen] = useState(false);
@@ -110,6 +111,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [connectedAddress, connectedProvider, apiToken]);
 
   useEffect(() => {
+    if (signer && cccIsOpen) {
+      closeCcc();
+    }
+  }, [signer, cccIsOpen, closeCcc]);
+
+  useEffect(() => {
     if (walletMode !== 'real' || !signer) return;
     let cancelled = false;
     (async () => {
@@ -136,6 +143,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           setApiToken(verified.token);
           setAuthError(null);
           setWalletOpen(false);
+          closeCcc();
+          toast.success(
+            'Wallet Connected',
+            `${wallet?.name ?? 'CKB Wallet'} (${shortenHash(address, 6, 4)}) is ready.`,
+            { id: 'wallet-connected' },
+          );
         }
       } catch (error) {
         if (!cancelled) {
@@ -155,6 +168,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const clearSession = () => {
     try {
+      closeCcc();
       disconnectCcc();
     } catch {
       // Ignore disconnect errors when clearing stale sessions
