@@ -381,37 +381,25 @@ export function WalletModal({
                   </div>
                 </div>
 
-                {displayError && (
+                {(isIsoError || (nodeState === 'error' && displayError)) && (
                   <AlertBanner
                     variant="error"
                     title={
                       isIsoError
                         ? 'Browser Isolation Required for Fiber WASM'
-                        : nodeState === 'error'
-                          ? 'Fiber Node Error'
-                          : 'Channel Action Failed'
+                        : 'Fiber Node Error'
                     }
                     message={
                       isIsoError
                         ? 'Cross-origin isolation (SharedArrayBuffer) is not active in this tab yet. Hard-reload the page over HTTPS in Chrome, Brave, Edge, or Safari 15.2+.'
-                        : displayError
+                        : displayError ?? 'Failed to start In-Browser Fiber node.'
                     }
                     action={
                       isIsoError
                         ? { label: 'Reload Page', onClick: () => window.location.reload() }
-                        : nodeState === 'error'
-                          ? { label: 'Retry Node', onClick: retryNode }
-                          : undefined
+                        : { label: 'Retry Node', onClick: retryNode }
                     }
                     secondaryAction={isIsoError ? { label: 'Retry Node', onClick: retryNode } : undefined}
-                    onDismiss={
-                      !isIsoError && (localError || actionError)
-                        ? () => {
-                            setLocalError(null);
-                            clearActionError();
-                          }
-                        : undefined
-                    }
                   />
                 )}
 
@@ -536,7 +524,7 @@ export function WalletModal({
                     action={{
                       label: 'View in Explorer ↗',
                       onClick: () =>
-                        window.open(explorerTxUrl(lastFundingTx, networkInfo.explorerBaseUrl), '_blank', 'noreferrer'),
+                        window.open(explorerTxUrl(lastFundingTx, networkInfo.explorerBaseUrl), '_blank', 'noopener,noreferrer'),
                     }}
                   />
                 )}
