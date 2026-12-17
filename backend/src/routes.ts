@@ -373,6 +373,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       return { status: 'SETTLING' };
     });
     events.publish(id, 'AUCTION_SETTLING');
+    await runWorkers?.();
     return result;
   });
 
