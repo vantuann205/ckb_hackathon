@@ -45,6 +45,7 @@ export type FiberBrowserContextValue = {
   refresh: () => Promise<void>;
   openChannel: (depositCkb: number) => Promise<{ channelId: string; fundingTxHash: string }>;
   payHoldInvoice: (paymentRequest: string, paymentHash: string, authToken: string) => Promise<void>;
+  withdrawExcessToL1: (amountCkb: number, authToken: string) => Promise<{ txHash: string }>;
   closeChannel: (channelId: string) => Promise<void>;
   abandonChannel: (channelId: string) => Promise<void>;
   resetNodeStore: () => Promise<void>;
@@ -71,6 +72,9 @@ const FiberBrowserContext = createContext<FiberBrowserContextValue>({
     throw new Error('Fiber browser node is not ready');
   },
   payHoldInvoice: async () => {
+    throw new Error('Fiber browser node is not ready');
+  },
+  withdrawExcessToL1: async () => {
     throw new Error('Fiber browser node is not ready');
   },
   closeChannel: async () => {
@@ -302,6 +306,20 @@ export function FiberBrowserNodeProvider({
           coordinatorPubkey: coordinator.pubkey,
           depositCkb,
         });
+        if (apiToken) {
+          const amountShannons = BigInt(Math.round(depositCkb * 100_000_000)).toString();
+          const spendableShannons = BigInt(Math.round(Math.max(1, depositCkb - 100) * 100_000_000)).toString();
+          await api('/api/wallet/deposits', {
+            method: 'POST',
+            token: apiToken,
+            body: {
+              amountShannons,
+              l2CreditedShannons: spendableShannons,
+              txHash: result.fundingTxHash,
+              channelId: result.channelId,
+            },
+          }).catch(() => {});
+        }
         await syncStats();
         return result;
       } catch (error) {
@@ -312,7 +330,7 @@ export function FiberBrowserNodeProvider({
         setBusyAction(null);
       }
     },
-    [nodeState, syncStats],
+    [apiToken, nodeState, syncStats],
   );
 
   const payHoldInvoice = useCallback(
@@ -347,6 +365,47 @@ export function FiberBrowserNodeProvider({
         await syncStats();
       } catch (error) {
         const message = error instanceof Error ? error.message : 'In-browser Fiber payment failed';
+        setActionError(message);
+        throw error;
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [nodeState, peerConnected, syncStats],
+  );
+
+  const withdrawExcessToL1 = useCallback(
+    async (amountCkb: number, authToken: string) => {
+      const fiber = fiberRef.current;
+      const coordinator = networkInfoRef.current.coordinator;
+      if (!fiber || nodeState !== 'ready') {
+        throw new Error('In-browser Fiber WASM node is still starting.');
+      }
+      if (!Number.isFinite(amountCkb) || amountCkb < 100) {
+        throw new Error('Minimum withdraw is 100 CKB (CKB L1 cell capacity floor).');
+      }
+      setBusyAction(`Withdrawing ${Math.round(amountCkb).toLocaleString()} CKB from L2 to L1...`);
+      setActionError(null);
+      try {
+        if (coordinator && !peerConnected) {
+          await fiber.connectPeer({ address: coordinator.wsMultiaddr, save: true }).catch(() => {});
+        }
+        const amountShannons = BigInt(Math.round(amountCkb * 100_000_000)).toString();
+        const req = await api<{ paymentHash: string; paymentRequest: string }>('/api/wallet/withdraw/request', {
+          method: 'POST',
+          token: authToken,
+          body: { amountShannons },
+        });
+        await fiber.sendPayment({ invoice: req.paymentRequest });
+        const done = await api<{ status: string; txHash: string }>('/api/wallet/withdraw/complete', {
+          method: 'POST',
+          token: authToken,
+          body: { paymentHash: req.paymentHash },
+        });
+        await syncStats();
+        return { txHash: done.txHash };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not withdraw L2 funds to L1';
         setActionError(message);
         throw error;
       } finally {
@@ -465,6 +524,7 @@ export function FiberBrowserNodeProvider({
         refresh: syncStats,
         openChannel,
         payHoldInvoice,
+        withdrawExcessToL1,
         closeChannel,
         abandonChannel,
         resetNodeStore,
