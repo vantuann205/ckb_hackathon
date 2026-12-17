@@ -30,6 +30,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" data-theme="light" suppressHydrationWarning>
       <head>
         <ThemeScript />
+        <link rel="modulepreload" href="/vendor/fiber-js.mjs" />
+        <link rel="dns-prefetch" href="https://testnet.ckbapp.dev" />
+        <link rel="dns-prefetch" href="https://fiber-node-railway-production.up.railway.app" />
         <meta name="theme-color" content="#f5f0e8" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#111016" media="(prefers-color-scheme: dark)" />
       </head>
