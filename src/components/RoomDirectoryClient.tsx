@@ -60,7 +60,10 @@ export function RoomDirectoryClient() {
   }, [statusFilter, categoryFilter, searchQuery, sortBy]);
 
   useEffect(() => {
-    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    const clock = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setNow(Date.now());
+    }, 1000);
     return () => window.clearInterval(clock);
   }, []);
 
@@ -80,10 +83,21 @@ export function RoomDirectoryClient() {
           setLoading(false);
         });
     void load();
-    const timer = window.setInterval(() => void load(), 5000);
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void load();
+    }, 5000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        setNow(Date.now());
+        void load();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 

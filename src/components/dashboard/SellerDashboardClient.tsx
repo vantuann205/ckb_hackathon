@@ -23,8 +23,19 @@ export function SellerDashboardClient() {
       .then((result) => { if (active) { setData(result); setError(null); } })
       .catch((cause: Error) => { if (active) setError(cause.message); });
     void load();
-    const timer = window.setInterval(() => void load(), 5000);
-    return () => { active = false; window.clearInterval(timer); };
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void load();
+    }, 5000);
+    const onVisible = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [apiToken]);
 
   return <section className="section shell studio-section">

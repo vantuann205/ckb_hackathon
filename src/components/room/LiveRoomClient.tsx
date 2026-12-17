@@ -163,8 +163,21 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
 
   useEffect(() => {
     void load();
-    const poll = window.setInterval(() => void load(), 4000);
-    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    const poll = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void load();
+    }, 4000);
+    const clock = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setNow(Date.now());
+    }, 1000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        setNow(Date.now());
+        void load();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     let socket: WebSocket | null = null;
     try {
       const targetWs = wsUrl(auctionId);
@@ -189,6 +202,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     return () => {
       window.clearInterval(poll);
       window.clearInterval(clock);
+      document.removeEventListener('visibilitychange', onVisible);
       socket?.close();
     };
   }, [auctionId, load]);
