@@ -44,12 +44,31 @@ export async function createApp(pool: pg.Pool, config: AppConfig): Promise<Coord
   const settlementAdapter = config.ckbPrivateKey
     ? new CkbSettlementAdapter(config.ckbPrivateKey, config.ckbNetwork ?? 'testnet')
     : new MockSettlementAdapter();
-  const app = Fastify({ logger: true, trustProxy: true });
+  const app = Fastify({
+    logger: true,
+    trustProxy: true,
+    bodyLimit: 256 * 1024,
+    requestTimeout: 20_000,
+  });
   const corsOrigins = config.corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
-  await app.register(cors, { origin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins });
+  await app.register(cors, {
+    origin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Fiber-Signature'],
+  });
   await app.register(jwt, { secret: config.jwtSecret });
   await app.register(websocket);
   await app.register(rawBody, { global: false, encoding: false, runFirst: true });
+
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    if (!reply.hasHeader('Cache-Control')) {
+      reply.header('Cache-Control', 'no-store');
+    }
+    return payload;
+  });
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ error: 'Invalid request', details: error.issues });
