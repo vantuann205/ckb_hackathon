@@ -450,6 +450,11 @@ export function WalletModal({
                               {formatCkb(localCkb)} available
                               {pendingOutCkb > 0 ? ` · ${formatCkb(pendingOutCkb)} locked` : ''}
                             </strong>
+                            {pendingOutCkb > 0 && (
+                              <small style={{ display: 'block', marginTop: 4 }}>
+                                Held in active bid or Seller Bond — returns to Spendable L2 automatically when outbid, settled, or cancelled in Host Studio.
+                              </small>
+                            )}
                           </div>
                           <button
                             type="button"

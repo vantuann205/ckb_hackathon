@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useWallet } from '../AppShell';
 import { Icon } from '../Icon';
 import { AlertBanner } from '../AlertBanner';
+import { useToast } from '../ToastContext';
 import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
 import { formatCkb } from '@/utils/format';
 
@@ -13,30 +14,53 @@ type Dashboard = { auctions: ApiAuction[]; activeCount: number; settledCount: nu
 
 export function SellerDashboardClient() {
   const { connectedAddress, apiToken, authError, openWalletModal } = useWallet();
+  const toast = useToast();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(() => {
+    if (!apiToken) return Promise.resolve();
+    return api<Dashboard>('/api/dashboard/me', { token: apiToken })
+      .then((result) => {
+        setData(result);
+        setError(null);
+      })
+      .catch((cause: Error) => setError(cause.message));
+  }, [apiToken]);
 
   useEffect(() => {
     if (!apiToken) { setData(null); return; }
-    let active = true;
-    const load = () => api<Dashboard>('/api/dashboard/me', { token: apiToken })
-      .then((result) => { if (active) { setData(result); setError(null); } })
-      .catch((cause: Error) => { if (active) setError(cause.message); });
-    void load();
+    void loadDashboard();
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      void load();
+      void loadDashboard();
     }, 5000);
     const onVisible = () => {
-      if (!document.hidden) void load();
+      if (!document.hidden) void loadDashboard();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      active = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [apiToken]);
+  }, [apiToken, loadDashboard]);
+
+  const handleCancelRoom = async (roomId: string) => {
+    if (!apiToken) return;
+    setCancellingId(roomId);
+    try {
+      await api(`/api/auctions/${roomId}/cancel`, { method: 'POST', token: apiToken });
+      setConfirmId(null);
+      toast.success('Room Cancelled', 'Seller Bond is being released back to your Fiber L2 channel.');
+      await loadDashboard();
+    } catch (cause) {
+      toast.error('Cancel Failed', cause instanceof Error ? cause.message : 'Could not cancel room');
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   return <section className="section shell studio-section">
     <div className="section-intro compact"><div><span className="section-kicker">Seller &amp; Host Studio</span>
@@ -75,21 +99,60 @@ export function SellerDashboardClient() {
         <div className="table-scroll"><table className="studio-table"><thead><tr>
           <th>Auction Room</th><th>Community Host</th><th>Highest Bid</th><th>Status</th><th>Action</th>
         </tr></thead><tbody>
-          {data.auctions.map((room) => <tr key={room.id}>
-            <td><strong>{room.title}</strong><small>{room.assetReference ?? room.category ?? ''}</small></td>
-            <td>{room.communityHost ?? '—'}</td>
-            <td>{formatCkb(shannonsToCkb(room.highestAmountShannons))}</td>
-            <td><span className={`room-status-pill status-${room.status.toLowerCase()}`}>{room.status}</span></td>
-            <td><Link className="table-action-link" href={`/rooms/${room.id}`}>Inspect <Icon name="arrow-up-right" size={14} /></Link></td>
-          </tr>)}
+          {data.auctions.map((room) => {
+            const canCancel = ['AWAITING_BOND', 'ACTIVE'].includes(room.status) && !room.highestBidId;
+            return (
+              <tr key={room.id}>
+                <td><strong>{room.title}</strong><small>{room.assetReference ?? room.category ?? ''}</small></td>
+                <td>{room.communityHost ?? '—'}</td>
+                <td>{formatCkb(shannonsToCkb(room.highestAmountShannons))}</td>
+                <td><span className={`room-status-pill status-${room.status.toLowerCase()}`}>{room.status}</span></td>
+                <td>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <Link className="table-action-link" href={`/rooms/${room.id}`}>Inspect <Icon name="arrow-up-right" size={14} /></Link>
+                    {canCancel && confirmId !== room.id && (
+                      <button
+                        type="button"
+                        className="wallet-disconnect-btn"
+                        disabled={cancellingId === room.id}
+                        onClick={() => setConfirmId(room.id)}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    {canCancel && confirmId === room.id && (
+                      <>
+                        <button
+                          type="button"
+                          className="wallet-disconnect-btn"
+                          disabled={cancellingId === room.id}
+                          onClick={() => void handleCancelRoom(room.id)}
+                        >
+                          {cancellingId === room.id ? 'Cancelling...' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          className="wallet-disconnect-btn"
+                          disabled={cancellingId === room.id}
+                          onClick={() => setConfirmId(null)}
+                        >
+                          Keep
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
           {data.auctions.length === 0 && <tr><td colSpan={5}>No rooms yet. Create one to see it here.</td></tr>}
         </tbody></table></div>
       </div>
       <AlertBanner
         variant="info"
         compact
-        title="Host Fee Note"
-        message="Protocol fees and referral splits settle directly on-chain per room; automated Pro billing will be enabled separately."
+        title="Host & Cancellation Rules"
+        message="Rooms with no bids can be cancelled anytime to release 100% of your Seller Bond back to Fiber L2. Once a bid is locked, the room runs until the countdown ends."
       />
     </>}
   </section>;

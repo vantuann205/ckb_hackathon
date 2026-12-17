@@ -101,6 +101,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const [showL2Prompt, setShowL2Prompt] = useState(false);
   const dismissedAutoPromptRef = useRef<string | null>(null);
   const lastMinRef = useRef<number>(0);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const roomDraftKey = `bidlock:room-draft:${auctionId}`;
   const roomHydratedRef = useRef(false);
   const initialRoomLoadRef = useRef(false);
@@ -341,6 +342,24 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     }
   };
 
+  const handleCancelRoom = async () => {
+    if (!apiToken || !detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/auctions/${auctionId}/cancel`, { method: 'POST', token: apiToken });
+      setConfirmCancel(false);
+      toast.success('Room Cancelled', 'Your Seller Bond is being released back to Fiber L2.');
+      await load();
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : 'Could not cancel room';
+      setError(msg);
+      toast.error('Cancel Failed', msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const payWithBrowserNode = async () => {
     if (!invoice || !apiToken) return;
     setBusy(true);
@@ -556,16 +575,48 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               </div>
             </div>
 
-            {canBid && isSeller ? (
+            {isSeller && ['AWAITING_BOND', 'ACTIVE'].includes(room.status) ? (
               <div className="settled-notice-box">
                 <strong>You Are Hosting This Auction Room</strong>
                 <p>
-                  Sellers cannot place bids on their own room. Monitor live Fiber Hold Invoices here or manage settlement from Host Studio.
+                  {!room.highestBidId
+                    ? 'No bids placed yet. Sellers cannot bid on their own room, and you can cancel anytime to release 100% of your Seller Bond back to Fiber L2.'
+                    : 'A bid is already locked in this room. By protocol rules, the room cannot be cancelled until the countdown ends.'}
                 </p>
                 <div className="settled-explorer-row">
                   <Link className="button button-primary" href="/dashboard">
                     Open Host Studio <Icon name="arrow-right" size={16} />
                   </Link>
+                  {!room.highestBidId && !confirmCancel && (
+                    <button
+                      type="button"
+                      className="button button-ghost"
+                      disabled={busy}
+                      onClick={() => setConfirmCancel(true)}
+                    >
+                      Cancel Room &amp; Release Bond
+                    </button>
+                  )}
+                  {!room.highestBidId && confirmCancel && (
+                    <>
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        disabled={busy}
+                        onClick={() => void handleCancelRoom()}
+                      >
+                        {busy ? 'Cancelling...' : 'Confirm Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-ghost"
+                        disabled={busy}
+                        onClick={() => setConfirmCancel(false)}
+                      >
+                        Keep Room
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ) : canBid ? (
