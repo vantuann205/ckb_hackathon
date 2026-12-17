@@ -6,6 +6,7 @@ import { ccc } from '@ckb-ccc/core';
 import { transaction } from './db/pool.js';
 import { RoomEvents } from './events.js';
 import { amountSchema, ApiError, deriveWsMultiaddr, parseAmount, pubkeyToPeerId, userId } from './utils.js';
+import { createRateLimiter } from './rateLimit.js';
 import type { IHoldInvoiceAdapter } from './adapters/interfaces.js';
 
 type Config = {
@@ -17,7 +18,11 @@ type Config = {
 type Row = Record<string, unknown>;
 
 const idParams = z.object({ id: z.string().uuid() });
-const invoiceParams = z.object({ paymentHash: z.string().min(1) });
+const invoiceParams = z.object({ paymentHash: z.string().regex(/^(0x)?[a-fA-F0-9]{64}$/) });
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
 
 function signInMessage(walletAddress: string, nonce: string, origin: string) {
   return `Sign in to BidLock\nOrigin: ${origin}\nWallet: ${walletAddress}\nNonce: ${nonce}`;
@@ -210,7 +215,12 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     return { ok: true };
   });
 
-  app.post('/api/auth/nonce', async (request) => {
+  const authLimiter = createRateLimiter({ keyPrefix: 'auth', windowMs: 60_000, max: 25 });
+  const createRoomLimiter = createRateLimiter({ keyPrefix: 'create-room', windowMs: 60_000, max: 12 });
+  const bidLimiter = createRateLimiter({ keyPrefix: 'bid', windowMs: 60_000, max: 45 });
+  const invoiceLimiter = createRateLimiter({ keyPrefix: 'invoice', windowMs: 60_000, max: 60 });
+
+  app.post('/api/auth/nonce', { preHandler: authLimiter }, async (request) => {
     const { walletAddress } = z.object({ walletAddress: z.string().trim().min(3).max(500) }).parse(request.body);
     const nonce = randomBytes(32).toString('hex');
     const nonceHash = createHash('sha256').update(nonce).digest('hex');
@@ -222,7 +232,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     return { nonce, message: signInMessage(walletAddress, nonce, appOrigin(config.corsOrigin)), expiresInSeconds: 300 };
   });
 
-  app.post('/api/auth/verify', async (request) => {
+  app.post('/api/auth/verify', { preHandler: authLimiter }, async (request) => {
     const body = z.object({ walletAddress: z.string().min(3).max(500), nonce: z.string().regex(/^[a-f0-9]{64}$/),
       signature: z.object({ signature: z.string().min(1), identity: z.string().min(1),
         signType: z.string().min(1) }) }).parse(request.body);
@@ -269,12 +279,13 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       category: z.string().optional(), search: z.string().max(100).optional(),
       limit: z.coerce.number().int().min(1).max(100).default(30),
       offset: z.coerce.number().int().min(0).default(0) }).parse(request.query);
+    const escapedSearch = query.search ? escapeLikePattern(query.search.trim()) : null;
     const result = await pool.query<Row>(`
       SELECT * FROM auctions WHERE ($1::auction_status IS NULL OR status = $1)
         AND ($2::text IS NULL OR category = $2)
-        AND ($3::text IS NULL OR title ILIKE '%' || $3 || '%' OR community_host ILIKE '%' || $3 || '%')
+        AND ($3::text IS NULL OR title ILIKE '%' || $3 || '%' ESCAPE '\\' OR community_host ILIKE '%' || $3 || '%' ESCAPE '\\')
       ORDER BY featured_pinned DESC, created_at DESC, id DESC LIMIT $4 OFFSET $5`,
-      [query.status ?? null, query.category ?? null, query.search ?? null, query.limit, query.offset]);
+      [query.status ?? null, query.category ?? null, escapedSearch || null, query.limit, query.offset]);
     return { auctions: result.rows.map(auctionJson), limit: query.limit, offset: query.offset };
   });
 
@@ -293,7 +304,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       topBids: topBids.rows.map(bidJson), events: history.rows };
   });
 
-  app.post('/api/auctions', async (request, reply) => {
+  app.post('/api/auctions', { preHandler: createRoomLimiter }, async (request, reply) => {
     const sellerId = await userId(request);
     const body = z.object({ title: z.string().trim().min(1).max(200), description: z.string().max(5000).default(''),
       imageUrl: z.string().url().optional(), assetReference: z.string().max(300).optional(),
@@ -348,7 +359,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     return result;
   });
 
-  app.post('/api/auctions/:id/bids', async (request, reply) => {
+  app.post('/api/auctions/:id/bids', { preHandler: bidLimiter }, async (request, reply) => {
     const bidderId = await userId(request);
     const { id } = idParams.parse(request.params);
     const body = z.object({ amountShannons: amountSchema, idempotencyKey: z.string().min(1).max(100) }).parse(request.body);
@@ -597,7 +608,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     }
     return acceptInvoice(paymentHash, actorId);
   };
-  app.post('/api/invoices/:paymentHash/accept', confirmInvoice);
+  app.post('/api/invoices/:paymentHash/accept', { preHandler: invoiceLimiter }, confirmInvoice);
 
   if (config.devMode && ['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
     app.post('/api/dev/invoices/:paymentHash/accept', async (request) => {
