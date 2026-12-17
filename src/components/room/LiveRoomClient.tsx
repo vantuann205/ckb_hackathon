@@ -103,6 +103,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const lastMinRef = useRef<number>(0);
   const roomDraftKey = `bidlock:room-draft:${auctionId}`;
   const roomHydratedRef = useRef(false);
+  const initialRoomLoadRef = useRef(false);
+  const knownBidIdsRef = useRef<Set<string>>(new Set());
+  const prevHighestShannonsRef = useRef<string>('0');
+  const [freshBidIds, setFreshBidIds] = useState<string[]>([]);
+  const [priceBump, setPriceBump] = useState(false);
 
   useEffect(() => {
     const saved = readDraft<Partial<RoomDraft>>(roomDraftKey);
@@ -138,6 +143,28 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const load = useCallback(async () => {
     try {
       const result = await api<Detail>(`/api/auctions/${auctionId}`);
+      if (initialRoomLoadRef.current) {
+        const incomingVisible = result.bids.filter((b) => b.status !== 'EXPIRED');
+        const added = incomingVisible
+          .filter((b) => !knownBidIdsRef.current.has(b.id))
+          .map((b) => b.id);
+        if (added.length > 0) {
+          setFreshBidIds((prev) => Array.from(new Set([...added, ...prev])));
+          window.setTimeout(() => {
+            setFreshBidIds((prev) => prev.filter((id) => !added.includes(id)));
+          }, 4000);
+        }
+        if (BigInt(result.auction.highestAmountShannons) > BigInt(prevHighestShannonsRef.current)) {
+          setPriceBump(true);
+          window.setTimeout(() => setPriceBump(false), 1400);
+        }
+      }
+      knownBidIdsRef.current = new Set(
+        result.bids.filter((b) => b.status !== 'EXPIRED').map((b) => b.id),
+      );
+      prevHighestShannonsRef.current = result.auction.highestAmountShannons;
+      initialRoomLoadRef.current = true;
+
       setDetail(result);
       setError(null);
       const highest = shannonsToCkb(result.auction.highestAmountShannons);
@@ -166,7 +193,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     const poll = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void load();
-    }, 4000);
+    }, 1500);
     const clock = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       setNow(Date.now());
@@ -503,7 +530,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                       ? 'Current Highest Bid'
                       : 'Starting Reserve Price'}
                 </span>
-                <div className="bid-price-readout" translate="no">
+                <div className={`bid-price-readout${priceBump ? ' is-pump-bid' : ''}`} translate="no">
                   <strong>{formatCkb(displayMainCkb)}</strong>
                   <span>{formatUsd(ckbToUsd(displayMainCkb))}</span>
                 </div>
@@ -866,7 +893,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                         badgeClass: 'state-bond_locked',
                       };
                       return (
-                        <div key={bid.id} className="bid-stream-row">
+                        <div key={bid.id} className={`bid-stream-row${freshBidIds.includes(bid.id) ? ' is-fresh-bid' : ''}`}>
                           <div className="bid-row-left">
                             <strong>
                               #{visibleBids.length - idx} · {formatCkb(amountCkb)}

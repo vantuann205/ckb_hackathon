@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ROOM_CATEGORIES, type RoomCategory, type RoomStatus } from '@/types/auction';
 import { ckbToUsd, formatCkb, formatCountdown, formatUsd } from '@/utils/format';
 import { Icon } from './Icon';
 import { AlertBanner } from './AlertBanner';
+import { useToast } from './ToastContext';
 import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
 import { readDraft, writeDraft } from '@/lib/storage';
 
@@ -28,6 +29,7 @@ const STATUS_FILTERS: Array<{ label: string; value: 'ALL' | RoomStatus }> = [
 const CATEGORIES: Array<'ALL' | RoomCategory> = ['ALL', ...ROOM_CATEGORIES];
 
 export function RoomDirectoryClient() {
+  const toast = useToast();
   const [statusFilter, setStatusFilter] = useState<'ALL' | RoomStatus>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RoomCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -36,7 +38,12 @@ export function RoomDirectoryClient() {
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const filtersHydratedRef = React.useRef(false);
+  const [freshRoomIds, setFreshRoomIds] = useState<string[]>([]);
+  const [bumpedRoomIds, setBumpedRoomIds] = useState<string[]>([]);
+  const filtersHydratedRef = useRef(false);
+  const initialLoadedRef = useRef(false);
+  const knownIdsRef = useRef<Set<string>>(new Set());
+  const prevHighestRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     const saved = readDraft<Partial<RoomFilterDraft>>(ROOM_FILTERS_KEY);
@@ -73,7 +80,40 @@ export function RoomDirectoryClient() {
       api<{ auctions: ApiAuction[] }>('/api/auctions?limit=100')
         .then((result) => {
           if (!active) return;
-          setApiRooms(result.auctions);
+          const incoming = result.auctions;
+          if (initialLoadedRef.current) {
+            const newlyLaunched: ApiAuction[] = [];
+            const bidBumped: string[] = [];
+            for (const room of incoming) {
+              if (!knownIdsRef.current.has(room.id) && (room.status === 'ACTIVE' || room.status === 'SETTLING')) {
+                newlyLaunched.push(room);
+              } else {
+                const prevHigh = prevHighestRef.current.get(room.id);
+                if (prevHigh && BigInt(room.highestAmountShannons) > BigInt(prevHigh)) {
+                  bidBumped.push(room.id);
+                }
+              }
+            }
+            if (newlyLaunched.length > 0) {
+              const ids = newlyLaunched.map((r) => r.id);
+              setFreshRoomIds((prev) => Array.from(new Set([...ids, ...prev])));
+              toast.info('New Room Launched!', newlyLaunched[0].title, { id: `new-room-${newlyLaunched[0].id}` });
+              window.setTimeout(() => {
+                setFreshRoomIds((prev) => prev.filter((id) => !ids.includes(id)));
+              }, 8000);
+            }
+            if (bidBumped.length > 0) {
+              setBumpedRoomIds((prev) => Array.from(new Set([...bidBumped, ...prev])));
+              window.setTimeout(() => {
+                setBumpedRoomIds((prev) => prev.filter((id) => !bidBumped.includes(id)));
+              }, 2600);
+            }
+          }
+          knownIdsRef.current = new Set(incoming.map((r) => r.id));
+          prevHighestRef.current = new Map(incoming.map((r) => [r.id, r.highestAmountShannons]));
+          initialLoadedRef.current = true;
+
+          setApiRooms(incoming);
           setApiError(null);
           setLoading(false);
         })
@@ -86,7 +126,7 @@ export function RoomDirectoryClient() {
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void load();
-    }, 5000);
+    }, 2000);
     const onVisible = () => {
       if (!document.hidden) {
         setNow(Date.now());
@@ -99,7 +139,7 @@ export function RoomDirectoryClient() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []);
+  }, [toast]);
 
   const visibleApiRooms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -114,6 +154,9 @@ export function RoomDirectoryClient() {
         return !q || room.title.toLowerCase().includes(q) || (room.communityHost ?? '').toLowerCase().includes(q);
       })
       .sort((a, b) => {
+        const aFresh = freshRoomIds.includes(a.id);
+        const bFresh = freshRoomIds.includes(b.id);
+        if (aFresh !== bFresh) return aFresh ? -1 : 1;
         const aIsSettled = a.status === 'SETTLED';
         const bIsSettled = b.status === 'SETTLED';
         if (aIsSettled !== bIsSettled) return aIsSettled ? 1 : -1;
@@ -132,13 +175,16 @@ export function RoomDirectoryClient() {
         }
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
-  }, [apiRooms, statusFilter, categoryFilter, searchQuery, sortBy, now]);
+  }, [apiRooms, statusFilter, categoryFilter, searchQuery, sortBy, now, freshRoomIds]);
 
   return (
     <section className="section shell directory-section">
       <div className="section-intro compact" data-reveal>
         <div>
-          <span className="section-kicker">Auction Directory</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span className="section-kicker" style={{ margin: 0 }}>Auction Directory</span>
+            <span className="live-stream-pill"><i aria-hidden="true" /> Live Feed</span>
+          </div>
           <h1>
             Fiber Hold-Invoice
             <br />
@@ -249,14 +295,23 @@ export function RoomDirectoryClient() {
           const bondCkb = shannonsToCkb(room.sellerBondAmountShannons);
           const secs = Math.max(0, Math.floor((new Date(room.endAt).getTime() - now) / 1000));
           const pillClass = room.status === 'ACTIVE' ? 'live' : room.status === 'SETTLED' ? 'settled' : 'ending_soon';
+          const isPumpNew = freshRoomIds.includes(room.id);
+          const isPumpBid = bumpedRoomIds.includes(room.id);
 
           return (
-            <article key={room.id} className="directory-card accent-teal">
+            <article
+              key={room.id}
+              className={`directory-card accent-teal${isPumpNew ? ' is-pump-new' : ''}${isPumpBid ? ' is-pump-bid' : ''}`}
+            >
               <div className="directory-card-top">
                 <span className={`room-status-pill status-${pillClass}`}>
                   {room.status === 'ACTIVE' ? 'Live Bidding' : room.status === 'SETTLED' ? 'Settled L1' : room.status}
                 </span>
-                {room.featuredPinned && <span className="featured-pin-badge">Featured Pin</span>}
+                {isPumpNew ? (
+                  <span className="pump-new-badge">Just Launched</span>
+                ) : room.featuredPinned ? (
+                  <span className="featured-pin-badge">Featured Pin</span>
+                ) : null}
               </div>
 
               <h2>{room.title}</h2>

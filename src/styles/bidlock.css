@@ -2870,3 +2870,140 @@
 .l2-topup-chip:hover {
   transform: translateY(-1px);
 }
+
+/* ==========================================================================
+   Realtime Pump.fun-style Launch & Live Bid Animations
+   ========================================================================== */
+
+@keyframes pumpShakeGlow {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.55);
+  }
+  20% {
+    opacity: 1;
+    transform: translateX(-4px) rotate(-0.6deg) scale(1.015);
+    box-shadow: 0 0 0 6px rgba(20, 184, 166, 0.25), 0 18px 42px rgba(20, 184, 166, 0.22);
+  }
+  38% {
+    transform: translateX(4px) rotate(0.6deg) scale(1.015);
+  }
+  56% {
+    transform: translateX(-3px) rotate(-0.4deg) scale(1.01);
+  }
+  74% {
+    transform: translateX(2px) rotate(0.2deg) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) rotate(0) scale(1);
+    box-shadow: 0 12px 38px rgba(22, 21, 27, 0.06);
+  }
+}
+
+@keyframes pumpBidFlash {
+  0% {
+    background-color: color-mix(in srgb, var(--teal) 26%, var(--paper-light));
+    border-color: var(--teal);
+    transform: scale(1.01);
+  }
+  100% {
+    background-color: var(--paper-light);
+    border-color: var(--line);
+    transform: scale(1);
+  }
+}
+
+@keyframes pumpRowSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+    background-color: color-mix(in srgb, var(--teal) 24%, var(--paper));
+    border-color: var(--teal);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: color-mix(in srgb, var(--teal) 16%, var(--paper));
+  }
+  100% {
+    opacity: 1;
+    background-color: var(--paper);
+    border-color: var(--line);
+  }
+}
+
+@keyframes pumpPricePop {
+  0% {
+    transform: scale(1);
+    color: var(--teal);
+  }
+  35% {
+    transform: scale(1.07);
+    color: var(--teal);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.directory-card.is-pump-new {
+  border-color: var(--teal);
+  animation: pumpShakeGlow 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.directory-card.is-pump-bid {
+  animation: pumpBidFlash 1.6s ease-out;
+}
+
+.pump-new-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--teal);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.bid-stream-row.is-fresh-bid {
+  animation: pumpRowSlide 1.8s ease-out;
+}
+
+.bid-price-readout.is-pump-bid strong {
+  animation: pumpPricePop 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.live-stream-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--teal) 38%, transparent);
+  background: color-mix(in srgb, var(--teal) 12%, transparent);
+  color: var(--teal);
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.live-stream-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal);
+  animation: pulse 1.6s ease infinite;
+}
