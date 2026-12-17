@@ -2,15 +2,19 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Icon } from './Icon';
 import { useWallet } from './AppShell';
 import { useFiberBrowserNode } from './FiberBrowserNodeContext';
 import { formatCkb } from '@/utils/format';
 
 export function NetworkBanner() {
+  const pathname = usePathname();
   const { openWalletModal } = useWallet();
   const { networkInfo, nodeState, availableL2Ckb } = useFiberBrowserNode();
   const isMainnet = networkInfo.network === 'mainnet';
+
+  if (pathname === '/') return null;
 
   return (
     <aside className="template-notice shell" aria-label="Fiber Network protocol status">

@@ -21,13 +21,21 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
-  const navItems = [
-    { label: 'Rooms', href: '/rooms' },
-    { label: 'Architecture', href: pathname === '/' ? '#architecture' : '/#architecture' },
-    { label: 'Economics', href: pathname === '/' ? '#economics' : '/#economics' },
-    { label: 'Create', href: '/create' },
-    { label: 'Host Studio', href: '/dashboard' },
-  ];
+  const isLanding = pathname === '/';
+
+  const navItems = isLanding
+    ? [
+        { label: 'Overview', href: '#top' },
+        { label: 'Architecture', href: '#architecture' },
+        { label: 'Economics', href: '#economics' },
+        { label: 'Live Rooms', href: '/rooms' },
+      ]
+    : [
+        { label: 'Rooms', href: '/rooms' },
+        { label: 'Create Room', href: '/create' },
+        { label: 'Host Studio', href: '/dashboard' },
+        { label: 'Overview', href: '/' },
+      ];
 
   useEffect(() => {
     const syncThemeState = () => {
@@ -136,50 +144,57 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
             </span>
           </button>
 
-          <button className="header-cta" type="button" onClick={onOpenWallet}>
-            {signingIn ? (
-              <>
-                Signing...
-                <Icon name="wallet" size={16} />
-              </>
-            ) : hasAuthError ? (
-              <>
-                Retry Sign-In
-                <Icon name="wallet" size={16} />
-              </>
-            ) : connectedAddress ? (
-              <>
-                <span
-                  className={`wallet-dot${
-                    nodeState === 'error'
-                      ? ' is-error'
-                      : nodeState === 'ready' && availableL2Ckb === 0
-                        ? ' is-warn'
-                        : ''
-                  }`}
-                  aria-hidden="true"
-                />
-                <span>{shortenHash(connectedAddress, 6, 4)}</span>
-                {nodeState === 'error' ? (
-                  <span className="l2-balance-pill is-error" translate="no">
-                    Node Error
-                  </span>
-                ) : nodeState === 'ready' ? (
+          {isLanding ? (
+            <Link className="header-cta" href="/rooms">
+              Launch App
+              <Icon name="arrow-right" size={16} />
+            </Link>
+          ) : (
+            <button className="header-cta" type="button" onClick={onOpenWallet}>
+              {signingIn ? (
+                <>
+                  Signing...
+                  <Icon name="wallet" size={16} />
+                </>
+              ) : hasAuthError ? (
+                <>
+                  Retry Sign-In
+                  <Icon name="wallet" size={16} />
+                </>
+              ) : connectedAddress ? (
+                <>
                   <span
-                    className={`l2-balance-pill${availableL2Ckb === 0 ? ' is-warn' : ''}`}
-                    translate="no"
-                  >
-                    L2: {formatCkb(availableL2Ckb)}
-                  </span>
-                ) : null}
-              </>
-            ) : (
-              <>
-                Connect Wallet
-                <Icon name="wallet" size={16} />
-              </>
-            )}
-          </button>
+                    className={`wallet-dot${
+                      nodeState === 'error'
+                        ? ' is-error'
+                        : nodeState === 'ready' && availableL2Ckb === 0
+                          ? ' is-warn'
+                          : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{shortenHash(connectedAddress, 6, 4)}</span>
+                  {nodeState === 'error' ? (
+                    <span className="l2-balance-pill is-error" translate="no">
+                      Node Error
+                    </span>
+                  ) : nodeState === 'ready' ? (
+                    <span
+                      className={`l2-balance-pill${availableL2Ckb === 0 ? ' is-warn' : ''}`}
+                      translate="no"
+                    >
+                      L2: {formatCkb(availableL2Ckb)}
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  Connect Wallet
+                  <Icon name="wallet" size={16} />
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         <button
@@ -213,23 +228,30 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
               </Link>
             );
           })}
-          <button
-            type="button"
-            className="mobile-contact"
-            onClick={() => {
-              setMenuOpen(false);
-              onOpenWallet();
-            }}
-          >
-            {signingIn
-              ? 'Signing...'
-              : hasAuthError
-                ? 'Retry Sign-In'
-                : connectedAddress
-                  ? `Connected: ${shortenHash(connectedAddress, 6, 4)}`
-                  : 'Connect CKB / Fiber Wallet'}
-            <Icon name="wallet" size={18} />
-          </button>
+          {isLanding ? (
+            <Link href="/rooms" className="mobile-contact" onClick={() => setMenuOpen(false)}>
+              Launch BidLock App
+              <Icon name="arrow-right" size={18} />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="mobile-contact"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenWallet();
+              }}
+            >
+              {signingIn
+                ? 'Signing...'
+                : hasAuthError
+                  ? 'Retry Sign-In'
+                  : connectedAddress
+                    ? `Connected: ${shortenHash(connectedAddress, 6, 4)}`
+                    : 'Connect CKB / Fiber Wallet'}
+              <Icon name="wallet" size={18} />
+            </button>
+          )}
         </div>
       </nav>
     </header>
