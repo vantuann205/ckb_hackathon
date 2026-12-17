@@ -108,12 +108,11 @@ export function SellerDashboardClient() {
                 <td>{formatCkb(shannonsToCkb(room.highestAmountShannons))}</td>
                 <td><span className={`room-status-pill status-${room.status.toLowerCase()}`}>{room.status}</span></td>
                 <td>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <Link className="table-action-link" href={`/rooms/${room.id}`}>Inspect <Icon name="arrow-up-right" size={14} /></Link>
+                  <div className="studio-action-group">
                     {canCancel && confirmId !== room.id && (
                       <button
                         type="button"
-                        className="wallet-disconnect-btn"
+                        className="studio-action-btn is-danger"
                         disabled={cancellingId === room.id}
                         onClick={() => setConfirmId(room.id)}
                       >
@@ -124,7 +123,7 @@ export function SellerDashboardClient() {
                       <>
                         <button
                           type="button"
-                          className="wallet-disconnect-btn"
+                          className="studio-action-btn is-danger-solid"
                           disabled={cancellingId === room.id}
                           onClick={() => void handleCancelRoom(room.id)}
                         >
@@ -132,7 +131,7 @@ export function SellerDashboardClient() {
                         </button>
                         <button
                           type="button"
-                          className="wallet-disconnect-btn"
+                          className="studio-action-btn"
                           disabled={cancellingId === room.id}
                           onClick={() => setConfirmId(null)}
                         >
@@ -140,6 +139,9 @@ export function SellerDashboardClient() {
                         </button>
                       </>
                     )}
+                    <Link className="table-action-link" href={`/rooms/${room.id}`}>
+                      Inspect <Icon name="arrow-up-right" size={14} />
+                    </Link>
                   </div>
                 </td>
               </tr>
