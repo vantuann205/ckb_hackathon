@@ -22,13 +22,6 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
 
-const CONDITION_TAGS = [
-  'Full Box & Papers',
-  'Brand New / Deadstock',
-  'Authenticated',
-  'Insured Shipping',
-] as const;
-
 const DURATION_OPTIONS = [
   { seconds: 90, title: '90 Seconds', hint: 'Quick Test' },
   { seconds: 300, title: '5 Minutes', hint: 'Live Demo' },
@@ -321,35 +314,14 @@ export function CreateRoomWizard() {
                     />
                   </label>
 
-                  <div className="wizard-field-block">
-                    <label>
-                      <span>Condition &amp; Handoff Notes</span>
-                      <textarea
-                        placeholder="Describe condition, included accessories, and shipping/escrow handoff terms..."
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                      />
-                    </label>
-                    <div className="wizard-chip-grid" role="group" aria-label="Quick condition tags">
-                      {CONDITION_TAGS.map((tag) => {
-                        const active = description.includes(tag);
-                        return (
-                          <button
-                            key={tag}
-                            type="button"
-                            className={`wizard-cat-chip${active ? ' is-selected' : ''}`}
-                            onClick={() => {
-                              setDescription((prev) =>
-                                prev.includes(tag) ? prev : prev.trim() ? `${tag}, ${prev}` : tag,
-                              );
-                            }}
-                          >
-                            + {tag}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <label>
+                    <span>Condition &amp; Handoff Notes</span>
+                    <textarea
+                      placeholder="Describe condition, included accessories, and shipping/escrow handoff terms..."
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </label>
                 </div>
               )}
 
