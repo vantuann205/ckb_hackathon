@@ -572,8 +572,8 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               <div className="bid-input-group">
                 <label htmlFor="live-bid-input" translate="no">
                   {highest > 0
-                    ? `Your bid — minimum ${formatCkb(minimum)} (${formatCkb(highest)} current + ${formatCkb(increment)} step)`
-                    : `Your opening bid — minimum ${formatCkb(minimum)} (${formatCkb(reserve)} reserve + ${formatCkb(increment)} step)`}
+                    ? `Your bid — minimum ${formatCkb(minimum)}`
+                    : `Your opening bid — minimum ${formatCkb(minimum)}`}
                 </label>
                 <div className="bid-input-wrap">
                   <input
