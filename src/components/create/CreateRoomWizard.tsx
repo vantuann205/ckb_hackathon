@@ -52,9 +52,9 @@ export function CreateRoomWizard() {
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState('Seiko Prospex Diver Automatic — Limited Box');
   const [category, setCategory] = useState<RoomCategory>('Watches & Jewelry');
-  const [assetId, setAssetId] = useState('Serial #SPB143-8824 · Full Box & Invoice');
+  const [assetId, setAssetId] = useState('Serial #SPB143-8824');
   const [description, setDescription] = useState(
-    'Full Box & Papers · Authenticated piece ready for insured handoff after CKB L1 settlement.',
+    'Full Box & Papers, authenticated piece ready for insured handoff after CKB L1 settlement.',
   );
   const [reserveInput, setReserveInput] = useState('1000');
   const [minIncrementInput, setMinIncrementInput] = useState('100');
@@ -340,7 +340,7 @@ export function CreateRoomWizard() {
                             className={`wizard-cat-chip${active ? ' is-selected' : ''}`}
                             onClick={() => {
                               setDescription((prev) =>
-                                prev.includes(tag) ? prev : prev.trim() ? `${tag} · ${prev}` : tag,
+                                prev.includes(tag) ? prev : prev.trim() ? `${tag}, ${prev}` : tag,
                               );
                             }}
                           >
@@ -592,38 +592,48 @@ export function CreateRoomWizard() {
           <span className="section-kicker">Live Room Card Preview</span>
           <div className="preview-badges">
             <span className="room-status-pill status-live">Draft Room</span>
+            <span className="preview-category-pill">{category}</span>
             {featuredBoost && <span className="featured-pin-badge">Featured Pin ($10)</span>}
           </div>
           <h3>{title || 'Untitled Auction Room'}</h3>
-          <p className="preview-sub">
-            {category}
-            {assetId.trim() ? (
-              <>
-                {' '}
-                · Proof <code>{assetId}</code>
-              </>
-            ) : null}
-          </p>
-          {description.trim() && <p className="preview-sub">{description.trim()}</p>}
+          {description.trim() && <p className="preview-desc">{description.trim()}</p>}
 
-          <div className="preview-kv-list" translate="no">
+          {assetId.trim() && (
+            <div className="preview-proof-row" translate="no">
+              <span className="preview-proof-label">
+                <Icon name="shield" size={14} /> Proof Reference
+              </span>
+              <code>{assetId.trim()}</code>
+            </div>
+          )}
+
+          <div className="preview-kv-grid" translate="no">
             <div>
               <small>Reserve Floor</small>
-              <strong>
-                {formatCkb(reserveCkb)} ({formatUsd(ckbToUsd(reserveCkb))})
-              </strong>
+              <strong>{formatCkb(reserveCkb)}</strong>
+              <span>{formatUsd(ckbToUsd(reserveCkb))}</span>
             </div>
             <div>
-              <small>Minimum Bid Step</small>
+              <small>Min Bid Step</small>
               <strong>+{formatCkb(Math.max(1, minIncrementCkb))}</strong>
+              <span>per outbid</span>
             </div>
             <div>
               <small>Seller Bond (5%)</small>
               <strong>{formatCkb(sellerBondCkb)}</strong>
+              <span>refunded on close</span>
             </div>
             <div>
+              <small>Duration</small>
+              <strong>{DURATION_OPTIONS.find((d) => d.seconds === durationSeconds)?.title ?? `${durationSeconds}s`}</strong>
+              <span>{DURATION_OPTIONS.find((d) => d.seconds === durationSeconds)?.hint ?? 'Custom'}</span>
+            </div>
+          </div>
+
+          <div className="preview-kv-list" translate="no">
+            <div>
               <small>Host Attribution</small>
-              <strong>{communityHost} (20% Split)</strong>
+              <strong>{communityHost || 'Direct Seller'} (20% Split)</strong>
             </div>
             <div>
               <small>Projected Settlement Fee (at Reserve)</small>
