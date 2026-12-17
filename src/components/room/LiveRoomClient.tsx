@@ -53,9 +53,9 @@ type Detail = {
 };
 
 const BID_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
-  LOCKED_HIGHEST: { label: 'LEADING · HOLD LOCKED', badgeClass: 'state-hold_locked' },
-  SETTLED_WINNER: { label: 'WINNER · SETTLED L1', badgeClass: 'state-settled_l1' },
-  OUTBID_REFUNDED: { label: 'OUTBID · REFUNDED', badgeClass: 'state-outbid_cancelled' },
+  LOCKED_HIGHEST: { label: 'LEADING (HOLD LOCKED)', badgeClass: 'state-hold_locked' },
+  SETTLED_WINNER: { label: 'WINNER (SETTLED L1)', badgeClass: 'state-settled_l1' },
+  OUTBID_REFUNDED: { label: 'OUTBID (REFUNDED)', badgeClass: 'state-outbid_cancelled' },
   PENDING_PAYMENT: { label: 'AWAITING HOLD', badgeClass: 'state-bond_locked' },
   CANCEL_PENDING: { label: 'REFUNDING...', badgeClass: 'state-outbid_cancelled' },
   EXPIRED: { label: 'EXPIRED', badgeClass: 'state-outbid_cancelled' },
@@ -496,7 +496,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               {room.description}
               {room.assetReference && (
                 <>
-                  {' '}· Asset proof <code translate="no">{room.assetReference}</code>
+                  {' '}— Asset proof <code translate="no">{room.assetReference}</code>
                 </>
               )}
             </p>
@@ -522,17 +522,17 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
 
       <div className="live-flow-steps" aria-label="How live Fiber auction bidding works">
         <div className="live-flow-step">
-          <small>01 · Choose Bid</small>
+          <small>01 — Choose Bid</small>
           <span translate="no">
             Enter at least {formatCkb(minimum)} (+{formatCkb(increment)} min step)
           </span>
         </div>
         <div className="live-flow-step">
-          <small>02 · Lock Hold Invoice</small>
+          <small>02 — Lock Hold Invoice</small>
           <span>Pay conditional Fiber invoice off-chain (0 L1 gas)</span>
         </div>
         <div className="live-flow-step">
-          <small>03 · Instant Outbid / L1 Finality</small>
+          <small>03 — Instant Outbid / L1 Finality</small>
           <span>Auto-refunded if outbid, or settled on {networkLabel}</span>
         </div>
       </div>
@@ -556,7 +556,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               </div>
               <div className="bid-gas-badge">
                 <Icon name="bolt" size={15} />
-                <span>0 CKB L1 Gas · Instant L2</span>
+                <span>0 CKB L1 Gas (Instant L2)</span>
               </div>
             </div>
 
@@ -637,7 +637,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     onChange={(event) => setBidInput(sanitizeNumericInput(event.target.value))}
                   />
                   <span translate="no">
-                    CKB {Number.isFinite(bidCkb) && bidCkb > 0 ? `· ≈ ${formatUsd(ckbToUsd(bidCkb))}` : ''}
+                    CKB {Number.isFinite(bidCkb) && bidCkb > 0 ? `(≈ ${formatUsd(ckbToUsd(bidCkb))})` : ''}
                   </span>
                 </div>
 
@@ -740,7 +740,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                         : 'Insufficient L2 Channel Liquidity'}
                     </strong>
                     <p>
-                      Browser L2 Available: <strong>{formatCkb(availableL2Ckb)}</strong> · Bid Requires:{' '}
+                      Browser L2 Available: <strong>{formatCkb(availableL2Ckb)}</strong> / Bid Requires:{' '}
                       <strong>{formatCkb(requiredBidOrPendingCkb)}</strong>
                     </p>
                     {pendingChannels.length === 0 && nodeState === 'ready' && (
@@ -777,7 +777,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   >
                     {busy || busyAction
                       ? busyAction ?? 'Paying via Fiber WASM...'
-                      : 'Pay via In-Browser Fiber Node (Instant L2 · 0 Gas)'}
+                      : 'Pay via In-Browser Fiber Node (Instant L2, 0 Gas)'}
                   </button>
                   <button type="button" className="button button-ghost" disabled={busy} onClick={acceptBid}>
                     Verify External Fiber Payment
@@ -929,10 +929,10 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                         <div key={bid.id} className={`bid-stream-row${freshBidIds.includes(bid.id) ? ' is-fresh-bid' : ''}`}>
                           <div className="bid-row-left">
                             <strong>
-                              #{visibleBids.length - idx} · {formatCkb(amountCkb)}
+                              #{visibleBids.length - idx} — {formatCkb(amountCkb)}
                             </strong>
                             <small>
-                              {formatUsd(ckbToUsd(amountCkb))} · {new Date(bid.createdAt).toLocaleTimeString()}
+                              {formatUsd(ckbToUsd(amountCkb))} at {new Date(bid.createdAt).toLocaleTimeString()}
                             </small>
                           </div>
                           <div className="bid-row-right">

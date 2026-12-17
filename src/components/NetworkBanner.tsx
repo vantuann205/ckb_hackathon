@@ -19,16 +19,16 @@ export function NetworkBanner() {
   return (
     <aside className="template-notice shell" aria-label="Fiber Network protocol status">
       <strong>
-        {isMainnet ? 'Fiber Mainnet v0.10.1' : 'Fiber Testnet v0.10.1'} · WASM Light Node
+        {isMainnet ? 'Fiber Mainnet v0.10.1' : 'Fiber Testnet v0.10.1'} (WASM Light Node)
       </strong>
       <span>
         {isMainnet ? 'CKB L1 Mainnet Settlement' : 'CKB Pudge Testnet L1 Settlement'}
         {nodeState === 'ready' && (
           <>
-            {' '}· <span translate="no">Browser L2: {formatCkb(availableL2Ckb)}</span>
+            {' '}— <span translate="no">Browser L2: {formatCkb(availableL2Ckb)}</span>
             {availableL2Ckb === 0 && (
               <>
-                {' '}·{' '}
+                {' '}—{' '}
                 <button
                   type="button"
                   className="banner-inline-btn"
@@ -48,13 +48,13 @@ export function NetworkBanner() {
         )}
         {nodeState === 'error' && (
           <>
-            {' '}·{' '}
+            {' '}—{' '}
             <button type="button" className="banner-inline-btn is-error" onClick={() => openWalletModal()}>
               Fix Node <Icon name="alert-circle" size={13} />
             </button>
           </>
         )}
-        {' · '}
+        {' — '}
         <Link className="banner-inline-link" href="/rooms">
           Explore live rooms <Icon name="arrow-right" size={13} />
         </Link>

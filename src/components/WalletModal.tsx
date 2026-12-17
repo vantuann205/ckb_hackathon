@@ -280,7 +280,7 @@ export function WalletModal({
     nodeState === 'ready'
       ? peerConnected
         ? 'Connected to Coordinator'
-        : 'Ready · Connecting Peer...'
+        : 'Ready (Connecting Peer...)'
       : nodeState === 'starting'
         ? 'Starting Light Node...'
         : nodeState === 'error'
@@ -335,7 +335,7 @@ export function WalletModal({
                   {signingIn
                     ? 'Waiting for wallet signature...'
                     : authenticated
-                      ? `Verified Signer · ${connectedProvider ?? 'CKB Wallet'}`
+                      ? `Verified Signer (${connectedProvider ?? 'CKB Wallet'})`
                       : 'Signature Required'}
                 </small>
                 <div className="wallet-addr-row">
@@ -400,7 +400,7 @@ export function WalletModal({
                   </div>
                   <div className="wallet-node-tools">
                     <span className={`room-status-pill ${nodeState === 'ready' ? 'status-live' : 'status-ending_soon'}`}>
-                      {networkInfo.network.toUpperCase()} · {networkInfo.fiberCurrency}
+                      {networkInfo.network.toUpperCase()} / {networkInfo.fiberCurrency}
                     </span>
                     <button
                       type="button"
@@ -461,7 +461,7 @@ export function WalletModal({
                     {pendingChannels.map((ch) => (
                       <div key={ch.channel_id} className="channel-row is-pending">
                         <div>
-                          <small>Pending Channel · {shortenHash(ch.channel_id, 8, 6)}</small>
+                          <small>Pending Channel ({shortenHash(ch.channel_id, 8, 6)})</small>
                           <strong>Confirming on L1 (~20–40s): {ch.state?.state_name ?? 'PENDING'}</strong>
                         </div>
                         <div className="bid-console-actions">
@@ -498,10 +498,10 @@ export function WalletModal({
                       return (
                         <div key={ch.channel_id} className="channel-row">
                           <div>
-                            <small>Ready Channel · {shortenHash(ch.channel_id, 8, 6)}</small>
+                            <small>Ready Channel ({shortenHash(ch.channel_id, 8, 6)})</small>
                             <strong>
                               {formatCkb(localCkb)} withdrawable
-                              {pendingOutCkb > 0 ? ` · ${formatCkb(pendingOutCkb)} locked` : ''}
+                              {pendingOutCkb > 0 ? ` / ${formatCkb(pendingOutCkb)} locked` : ''}
                             </strong>
                             {pendingOutCkb > 0 && (
                               <small style={{ display: 'block', marginTop: 4 }}>
@@ -536,7 +536,7 @@ export function WalletModal({
                     {promptMessage && <AlertBanner variant="info" compact message={promptMessage} />}
                     <div className="wallet-deposit-head">
                       <strong>Deposit to Fiber L2 Channel</strong>
-                      <small>1x L1 signature · ~100 CKB channel reserve</small>
+                      <small>1x L1 signature (~100 CKB channel reserve)</small>
                     </div>
                     <div className="bid-input-wrap">
                       <input
@@ -589,7 +589,7 @@ export function WalletModal({
                             </strong>
                             <small>
                               {new Date(item.createdAt).toLocaleString()}
-                              {item.channelId ? ` · ${shortenHash(item.channelId, 6, 4)}` : ''}
+                              {item.channelId ? ` (${shortenHash(item.channelId, 6, 4)})` : ''}
                             </small>
                           </div>
                           <div className="wallet-history-right">

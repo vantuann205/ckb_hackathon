@@ -42,8 +42,8 @@ export function Footer() {
       </div>
 
       <div className="shell footer-bottom">
-        <span>© {year} BidLock Protocol · Nervos Fiber Hackathon</span>
-        <span>Non-custodial Hold Invoices · Zero L1 bid gas</span>
+        <span>© {year} BidLock Protocol, Nervos Fiber Hackathon</span>
+        <span>Non-custodial Hold Invoices, Zero L1 bid gas</span>
         <a href="#top">Back to top ↑</a>
       </div>
     </footer>

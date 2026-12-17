@@ -181,10 +181,7 @@ export function RoomDirectoryClient() {
     <section className="section shell directory-section">
       <div className="section-intro compact" data-reveal>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span className="section-kicker" style={{ margin: 0 }}>Auction Directory</span>
-            <span className="live-stream-pill"><i aria-hidden="true" /> Live Feed</span>
-          </div>
+          <span className="section-kicker">Auction Directory</span>
           <h1>
             Fiber Hold-Invoice
             <br />
@@ -213,6 +210,7 @@ export function RoomDirectoryClient() {
         </div>
 
         <div className="directory-controls">
+          <span className="live-stream-pill"><i aria-hidden="true" /> Live Feed</span>
           <div className="search-input-wrap">
             <Icon name="search" size={16} />
             <input

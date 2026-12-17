@@ -387,7 +387,7 @@ export function CreateRoomWizard() {
                     <span>Auction Title</span>
                     <input
                       type="text"
-                      placeholder="e.g. Nike Air Jordan 1 Chicago (US 10 · Deadstock)"
+                      placeholder="e.g. Nike Air Jordan 1 Chicago (US 10, Deadstock)"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                     />
@@ -443,7 +443,7 @@ export function CreateRoomWizard() {
                       placeholder={
                         (DIGITAL_CATEGORIES as readonly string[]).includes(category)
                           ? 'e.g. 0x7c9a...spore_dob_108'
-                          : 'e.g. Serial #SN-88241 · Receipt / StockX / Unboxing Proof'
+                          : 'e.g. Serial #SN-88241 (Receipt / StockX / Unboxing Proof)'
                       }
                       value={assetId}
                       onChange={(e) => setAssetId(e.target.value)}
@@ -478,7 +478,7 @@ export function CreateRoomWizard() {
                         onChange={(e) => setReserveInput(sanitizeNumericInput(e.target.value))}
                       />
                       <span translate="no">
-                        CKB {reserveCkb > 0 ? `· ≈ ${formatUsd(ckbToUsd(reserveCkb))}` : ''}
+                        CKB {reserveCkb > 0 ? `(≈ ${formatUsd(ckbToUsd(reserveCkb))})` : ''}
                       </span>
                     </div>
                     <div className="calc-presets wizard-presets" role="group" aria-label="Reserve price presets" translate="no">
@@ -510,7 +510,7 @@ export function CreateRoomWizard() {
                         onChange={(e) => setMinIncrementInput(sanitizeNumericInput(e.target.value))}
                       />
                       <span translate="no">
-                        CKB {minIncrementCkb > 0 ? `· ≈ ${formatUsd(ckbToUsd(minIncrementCkb))}` : ''}
+                        CKB {minIncrementCkb > 0 ? `(≈ ${formatUsd(ckbToUsd(minIncrementCkb))})` : ''}
                       </span>
                     </div>
                     <div className="calc-presets wizard-presets" role="group" aria-label="Minimum bid increment presets" translate="no">
@@ -707,7 +707,7 @@ export function CreateRoomWizard() {
                               : 'Open Your In-Browser Fiber Channel (1x L1 Sign)'}
                           </strong>
                           <p>
-                            Browser L2 Balance: <strong>{formatCkb(availableL2Ckb)}</strong> · Required Bond:{' '}
+                            Browser L2 Balance: <strong>{formatCkb(availableL2Ckb)}</strong> / Required Bond:{' '}
                             <strong>{formatCkb(sellerBondCkb)}</strong>
                           </p>
                           {pendingChannels.length === 0 && nodeState === 'ready' && (
@@ -744,7 +744,7 @@ export function CreateRoomWizard() {
                         >
                           {busy || busyAction
                             ? busyAction ?? 'Paying via Fiber WASM...'
-                            : 'Pay via In-Browser Fiber Node (Instant L2 · 0 Gas)'}
+                            : 'Pay via In-Browser Fiber Node (Instant L2, 0 Gas)'}
                         </button>
                         <button type="button" className="button button-ghost" disabled={busy} onClick={handleAcceptBond}>
                           Verify External Fiber Payment

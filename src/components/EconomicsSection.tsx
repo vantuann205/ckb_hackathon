@@ -72,7 +72,7 @@ export function EconomicsSection() {
 
         <div className="calc-breakdown">
           <div className="calc-metric">
-            <small>Gross Fee (2.0%{split.appliedFloor ? ' · $0.50 Floor' : ''})</small>
+            <small>Gross Fee (2.0%{split.appliedFloor ? ', $0.50 Floor' : ''})</small>
             <strong>{formatUsd(split.grossFeeUsd)}</strong>
           </div>
           <div className="calc-metric">

@@ -35,7 +35,7 @@ export function RoadmapSection() {
                   <span>{phase.timeline}</span>
                 </div>
                 <div className="timeline-role">
-                  <strong>{phase.deliverables.join(' · ')}</strong>
+                  <strong>{phase.deliverables.join(' — ')}</strong>
                   <span>Milestone</span>
                 </div>
                 <p>{phase.note}</p>
