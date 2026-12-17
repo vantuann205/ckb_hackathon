@@ -72,6 +72,23 @@ export class FiberHoldInvoiceAdapter implements IHoldInvoiceAdapter {
     };
   }
 
+  async createRegularInvoice(amount: bigint, memo: string, expiresAt: Date) {
+    const secret = makeHoldSecret(this.encryptionKey);
+    const expirySeconds = Math.max(60, Math.ceil((expiresAt.getTime() - Date.now()) / 1000));
+    const created = await this.call<{ invoice_address: string }>('new_invoice', [{
+      amount: toHex(amount),
+      currency: this.options.currency,
+      payment_preimage: with0x(secret.preimage.toString('hex')),
+      hash_algorithm: 'sha256',
+      expiry: toHex(expirySeconds),
+      description: memo.slice(0, 639),
+    }]);
+    return {
+      paymentHash: secret.paymentHash,
+      paymentRequest: created.invoice_address,
+    };
+  }
+
   async getInvoiceStatus(paymentHash: string): Promise<InvoiceStatus | null> {
     try {
       const invoice = await this.call<{ status?: FiberStatus }>('get_invoice', [{ payment_hash: with0x(paymentHash) }]);

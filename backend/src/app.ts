@@ -91,7 +91,7 @@ export async function createApp(pool: pg.Pool, config: AppConfig): Promise<Coord
     ...config,
     fiberMode,
     settlementMode,
-  }, holdAdapter, workers.tick);
+  }, holdAdapter, workers.tick, settlementAdapter);
   app.addHook('onClose', async () => { await workers.stop(); await pool.end(); });
   return Object.assign(app, { runWorkers: workers.tick, fiberMode, settlementMode }) as CoordinatorApp;
 }

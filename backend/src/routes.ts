@@ -7,7 +7,7 @@ import { transaction } from './db/pool.js';
 import { RoomEvents } from './events.js';
 import { amountSchema, ApiError, deriveWsMultiaddr, parseAmount, pubkeyToPeerId, userId } from './utils.js';
 import { createRateLimiter } from './rateLimit.js';
-import type { IHoldInvoiceAdapter } from './adapters/interfaces.js';
+import type { IHoldInvoiceAdapter, ISettlementAdapter } from './adapters/interfaces.js';
 
 type Config = {
   devMode: boolean; host: string; corsOrigin: string; webhookSecret?: string;
@@ -123,7 +123,48 @@ async function insertInvoice(
 }
 
 export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: RoomEvents, config: Config,
-  holdAdapter: IHoldInvoiceAdapter, runWorkers?: () => Promise<void>) {
+  holdAdapter: IHoldInvoiceAdapter, runWorkers?: () => Promise<void>, settlementAdapter?: ISettlementAdapter) {
+  let walletTablePromise: Promise<void> | null = null;
+  const ensureWalletTransfersTable = () => {
+    if (!walletTablePromise) {
+      walletTablePromise = pool.query(`
+        CREATE TABLE IF NOT EXISTS wallet_transfers (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          direction TEXT NOT NULL,
+          amount_shannons BIGINT NOT NULL,
+          l1_delta_shannons BIGINT NOT NULL,
+          l2_delta_shannons BIGINT NOT NULL,
+          payment_hash TEXT UNIQUE,
+          tx_hash TEXT,
+          channel_id TEXT,
+          status TEXT NOT NULL DEFAULT 'PENDING',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          confirmed_at TIMESTAMPTZ
+        );
+        CREATE INDEX IF NOT EXISTS idx_wallet_transfers_user ON wallet_transfers(user_id, created_at DESC);
+      `).then(() => undefined);
+    }
+    return walletTablePromise;
+  };
+
+  const checkCkbTxCommitted = async (txHash: string): Promise<boolean> => {
+    const network = config.ckbNetwork ?? 'testnet';
+    const ckbRpcUrl = network === 'mainnet' ? 'https://mainnet.ckb.dev/' : 'https://testnet.ckbapp.dev/';
+    try {
+      const resp = await fetch(ckbRpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'get_transaction', params: [txHash] }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!resp.ok) return false;
+      const data = await resp.json() as { result?: { tx_status?: { status?: string } } };
+      return data.result?.tx_status?.status === 'committed';
+    } catch {
+      return false;
+    }
+  };
   let cachedCoordinator: {
     expiresAt: number;
     value: {
@@ -635,6 +676,317 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       return acceptInvoice(paymentHash, actorId);
     });
   }
+
+  app.get('/api/wallet/overview', async (request) => {
+    const uid = await userId(request);
+    await ensureWalletTransfersTable();
+
+    const pendingTxs = await pool.query<Row>(
+      `SELECT id, tx_hash FROM wallet_transfers
+       WHERE user_id = $1 AND status = 'PENDING' AND tx_hash IS NOT NULL
+       ORDER BY created_at DESC LIMIT 10`,
+      [uid],
+    );
+    await Promise.all(
+      pendingTxs.rows.map(async (row) => {
+        const committed = await checkCkbTxCommitted(String(row.tx_hash));
+        if (committed) {
+          await pool.query(
+            `UPDATE wallet_transfers SET status = 'CONFIRMED', confirmed_at = now() WHERE id = $1 AND status = 'PENDING'`,
+            [row.id],
+          );
+        }
+      }),
+    );
+
+    const [activeBidsRes, activeBondsRes, transfersRes, bidEventsRes, bondEventsRes] = await Promise.all([
+      pool.query<Row>(
+        `SELECT b.id, b.auction_id, b.amount_shannons, b.status, b.created_at, a.title AS auction_title
+         FROM bids b
+         JOIN auctions a ON a.id = b.auction_id
+         WHERE b.bidder_id = $1 AND b.status IN ('LOCKED_HIGHEST', 'PENDING_PAYMENT', 'CANCEL_PENDING')
+         ORDER BY b.created_at DESC`,
+        [uid],
+      ),
+      pool.query<Row>(
+        `SELECT a.id AS auction_id, a.title AS auction_title, a.seller_bond_amount_shannons AS amount_shannons,
+                a.status, a.created_at
+         FROM auctions a
+         JOIN hold_invoices hi ON hi.seller_bond_auction_id = a.id
+         WHERE a.seller_id = $1 AND a.status IN ('AWAITING_BOND', 'ACTIVE', 'SETTLING')
+           AND hi.status = 'ACCEPTED'
+         ORDER BY a.created_at DESC`,
+        [uid],
+      ),
+      pool.query<Row>(
+        `SELECT id, direction, amount_shannons, l1_delta_shannons, l2_delta_shannons,
+                payment_hash, tx_hash, channel_id, status, created_at, confirmed_at
+         FROM wallet_transfers
+         WHERE user_id = $1
+         ORDER BY created_at DESC LIMIT 100`,
+        [uid],
+      ),
+      pool.query<Row>(
+        `SELECT b.id, b.auction_id, b.amount_shannons, b.status, b.created_at, b.resolved_at,
+                a.title AS auction_title, a.settlement_tx_hash
+         FROM bids b
+         JOIN auctions a ON a.id = b.auction_id
+         WHERE b.bidder_id = $1 AND b.status IN ('LOCKED_HIGHEST', 'OUTBID_REFUNDED', 'SETTLED_WINNER', 'CANCEL_PENDING')
+         ORDER BY b.created_at DESC LIMIT 100`,
+        [uid],
+      ),
+      pool.query<Row>(
+        `SELECT a.id AS auction_id, a.title AS auction_title, a.seller_bond_amount_shannons AS amount_shannons,
+                a.status, a.created_at, a.settlement_tx_hash, hi.status AS invoice_status
+         FROM auctions a
+         JOIN hold_invoices hi ON hi.seller_bond_auction_id = a.id
+         WHERE a.seller_id = $1 AND hi.status IN ('ACCEPTED', 'CANCELLED', 'SETTLED')
+         ORDER BY a.created_at DESC LIMIT 100`,
+        [uid],
+      ),
+    ]);
+
+    let lockedInBids = 0n;
+    for (const r of activeBidsRes.rows) lockedInBids += BigInt(String(r.amount_shannons));
+    let lockedInBonds = 0n;
+    for (const r of activeBondsRes.rows) lockedInBonds += BigInt(String(r.amount_shannons));
+
+    type HistoryItem = {
+      id: string;
+      kind: 'DEPOSIT' | 'WITHDRAW' | 'BID_LOCK' | 'BID_REFUND' | 'BID_SETTLE' | 'BOND_LOCK' | 'BOND_RELEASE';
+      title: string;
+      subtitle: string;
+      l1DeltaShannons: string;
+      l2DeltaShannons: string;
+      status: 'PENDING' | 'CONFIRMED';
+      txHash: string | null;
+      channelId: string | null;
+      auctionId: string | null;
+      createdAt: string;
+    };
+
+    const history: HistoryItem[] = [];
+    for (const t of transfersRes.rows) {
+      const dir = String(t.direction) === 'WITHDRAW' ? 'WITHDRAW' : 'DEPOSIT';
+      history.push({
+        id: `tx-${t.id}`,
+        kind: dir,
+        title: dir === 'DEPOSIT' ? 'Deposit L1 to Fiber L2' : 'Withdraw Fiber L2 to L1',
+        subtitle: t.channel_id ? `Channel ${String(t.channel_id).slice(0, 10)}...` : 'Coordinator L2-L1 Swap',
+        l1DeltaShannons: String(t.l1_delta_shannons),
+        l2DeltaShannons: String(t.l2_delta_shannons),
+        status: String(t.status) === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING',
+        txHash: t.tx_hash ? String(t.tx_hash) : null,
+        channelId: t.channel_id ? String(t.channel_id) : null,
+        auctionId: null,
+        createdAt: new Date(String(t.created_at)).toISOString(),
+      });
+    }
+
+    for (const b of bidEventsRes.rows) {
+      const amt = String(b.amount_shannons);
+      const st = String(b.status);
+      const title = String(b.auction_title);
+      if (st === 'LOCKED_HIGHEST' || st === 'CANCEL_PENDING') {
+        history.push({
+          id: `bid-lock-${b.id}`,
+          kind: 'BID_LOCK',
+          title: `Bid Locked: ${title}`,
+          subtitle: st === 'CANCEL_PENDING' ? 'Refunding to L2...' : 'Active Top 1 Hold',
+          l1DeltaShannons: '0',
+          l2DeltaShannons: `-${amt}`,
+          status: st === 'CANCEL_PENDING' ? 'PENDING' : 'CONFIRMED',
+          txHash: null,
+          channelId: null,
+          auctionId: String(b.auction_id),
+          createdAt: new Date(String(b.created_at)).toISOString(),
+        });
+      } else if (st === 'OUTBID_REFUNDED') {
+        history.push({
+          id: `bid-refund-${b.id}`,
+          kind: 'BID_REFUND',
+          title: `Outbid Refunded: ${title}`,
+          subtitle: 'Hold cancelled back to L2',
+          l1DeltaShannons: '0',
+          l2DeltaShannons: `+${amt}`,
+          status: 'CONFIRMED',
+          txHash: null,
+          channelId: null,
+          auctionId: String(b.auction_id),
+          createdAt: new Date(String(b.resolved_at ?? b.created_at)).toISOString(),
+        });
+      } else if (st === 'SETTLED_WINNER') {
+        history.push({
+          id: `bid-settle-${b.id}`,
+          kind: 'BID_SETTLE',
+          title: `Auction Won: ${title}`,
+          subtitle: 'Settled to seller on CKB L1',
+          l1DeltaShannons: '0',
+          l2DeltaShannons: `-${amt}`,
+          status: 'CONFIRMED',
+          txHash: b.settlement_tx_hash ? String(b.settlement_tx_hash) : null,
+          channelId: null,
+          auctionId: String(b.auction_id),
+          createdAt: new Date(String(b.resolved_at ?? b.created_at)).toISOString(),
+        });
+      }
+    }
+
+    for (const r of bondEventsRes.rows) {
+      const amt = String(r.amount_shannons);
+      const invSt = String(r.invoice_status);
+      const title = String(r.auction_title);
+      if (invSt === 'ACCEPTED') {
+        history.push({
+          id: `bond-lock-${r.auction_id}`,
+          kind: 'BOND_LOCK',
+          title: `Seller Bond Locked: ${title}`,
+          subtitle: 'Held until auction closes',
+          l1DeltaShannons: '0',
+          l2DeltaShannons: `-${amt}`,
+          status: 'CONFIRMED',
+          txHash: null,
+          channelId: null,
+          auctionId: String(r.auction_id),
+          createdAt: new Date(String(r.created_at)).toISOString(),
+        });
+      } else if (invSt === 'CANCELLED') {
+        history.push({
+          id: `bond-release-${r.auction_id}`,
+          kind: 'BOND_RELEASE',
+          title: `Seller Bond Released: ${title}`,
+          subtitle: 'Returned 100% to Spendable L2',
+          l1DeltaShannons: '0',
+          l2DeltaShannons: `+${amt}`,
+          status: 'CONFIRMED',
+          txHash: r.settlement_tx_hash ? String(r.settlement_tx_hash) : null,
+          channelId: null,
+          auctionId: String(r.auction_id),
+          createdAt: new Date(String(r.created_at)).toISOString(),
+        });
+      }
+    }
+
+    history.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    return {
+      lockedInBidsShannons: lockedInBids.toString(),
+      lockedInBondsShannons: lockedInBonds.toString(),
+      activeBidLocks: activeBidsRes.rows.map((r) => ({
+        bidId: r.id,
+        auctionId: r.auction_id,
+        auctionTitle: r.auction_title,
+        amountShannons: r.amount_shannons,
+        status: r.status,
+      })),
+      activeBondLocks: activeBondsRes.rows.map((r) => ({
+        auctionId: r.auction_id,
+        auctionTitle: r.auction_title,
+        amountShannons: r.amount_shannons,
+        status: r.status,
+      })),
+      history: history.slice(0, 100),
+    };
+  });
+
+  app.post('/api/wallet/deposits', { preHandler: invoiceLimiter }, async (request) => {
+    const uid = await userId(request);
+    await ensureWalletTransfersTable();
+    const body = z.object({
+      amountShannons: amountSchema,
+      l2CreditedShannons: amountSchema,
+      txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+      channelId: z.string().min(4).max(100),
+    }).parse(request.body);
+    const l1Delta = -BigInt(body.amountShannons);
+    const committed = await checkCkbTxCommitted(body.txHash);
+    const status = committed ? 'CONFIRMED' : 'PENDING';
+    const res = await pool.query<Row>(
+      `INSERT INTO wallet_transfers (user_id, direction, amount_shannons, l1_delta_shannons, l2_delta_shannons, tx_hash, channel_id, status, confirmed_at)
+       VALUES ($1, 'DEPOSIT', $2, $3, $4, $5, $6, $7, CASE WHEN $7 = 'CONFIRMED' THEN now() ELSE NULL END)
+       RETURNING id, status`,
+      [uid, body.amountShannons, l1Delta.toString(), body.l2CreditedShannons, body.txHash, body.channelId, status],
+    );
+    return { id: res.rows[0].id, status: res.rows[0].status };
+  });
+
+  app.post('/api/wallet/withdraw/request', { preHandler: invoiceLimiter }, async (request) => {
+    const uid = await userId(request);
+    await ensureWalletTransfersTable();
+    if (!holdAdapter.createRegularInvoice || !settlementAdapter?.sendL1Transfer) {
+      throw new ApiError(503, 'L2-to-L1 instant withdraw is only available when Fiber RPC and CKB L1 settlement are enabled');
+    }
+    const body = z.object({ amountShannons: amountSchema }).parse(request.body);
+    const amount = parseAmount(body.amountShannons);
+    if (amount < 10_000_000_000n) {
+      throw new ApiError(400, 'Minimum L2-to-L1 withdraw is 100 CKB (CKB L1 cell capacity floor)');
+    }
+    const expiresAt = new Date(Date.now() + 3 * 60_000);
+    const inv = await holdAdapter.createRegularInvoice(amount, `bidlock-withdraw:${uid}`, expiresAt);
+    await pool.query(
+      `INSERT INTO wallet_transfers (user_id, direction, amount_shannons, l1_delta_shannons, l2_delta_shannons, payment_hash, status)
+       VALUES ($1, 'WITHDRAW', $2, $2, $3, $4, 'PENDING')`,
+      [uid, amount.toString(), (-amount).toString(), inv.paymentHash],
+    );
+    return { paymentHash: inv.paymentHash, paymentRequest: inv.paymentRequest };
+  });
+
+  app.post('/api/wallet/withdraw/complete', { preHandler: invoiceLimiter }, async (request) => {
+    const uid = await userId(request);
+    await ensureWalletTransfersTable();
+    if (!settlementAdapter?.sendL1Transfer) {
+      throw new ApiError(503, 'CKB L1 settlement adapter is not configured');
+    }
+    const body = z.object({ paymentHash: z.string().regex(/^(0x)?[a-fA-F0-9]{64}$/) }).parse(request.body);
+    const cleanHash = body.paymentHash.replace(/^0x/i, '').toLowerCase();
+
+    const liveStatus = await holdAdapter.getInvoiceStatus(cleanHash);
+    if (liveStatus !== 'SETTLED') {
+      throw new ApiError(409, `L2 withdraw invoice not paid yet (status: ${liveStatus ?? 'OPEN'}).`);
+    }
+
+    const row = await transaction(pool, async (client) => {
+      const found = await client.query<Row>(
+        `SELECT wt.*, u.wallet_address
+         FROM wallet_transfers wt
+         JOIN users u ON u.id = wt.user_id
+         WHERE wt.payment_hash = $1 AND wt.user_id = $2 AND wt.direction = 'WITHDRAW'
+         FOR UPDATE OF wt`,
+        [cleanHash, uid],
+      );
+      if (!found.rowCount) throw new ApiError(404, 'Withdraw request not found');
+      const wt = found.rows[0];
+      if (wt.status === 'CONFIRMED' && wt.tx_hash) {
+        return { alreadyDone: true, txHash: String(wt.tx_hash), amountShannons: String(wt.amount_shannons) };
+      }
+      if (wt.status === 'PROCESSING') {
+        throw new ApiError(409, 'Withdraw payout already in progress');
+      }
+      await client.query(`UPDATE wallet_transfers SET status = 'PROCESSING' WHERE id = $1`, [wt.id]);
+      return {
+        alreadyDone: false,
+        id: String(wt.id),
+        walletAddress: String(wt.wallet_address),
+        amountShannons: String(wt.amount_shannons),
+      };
+    });
+
+    if (row.alreadyDone) {
+      return { status: 'CONFIRMED', txHash: row.txHash, amountShannons: row.amountShannons };
+    }
+
+    try {
+      const { txHash } = await settlementAdapter.sendL1Transfer(row.walletAddress!, BigInt(row.amountShannons));
+      await pool.query(
+        `UPDATE wallet_transfers SET status = 'CONFIRMED', tx_hash = $1, confirmed_at = now() WHERE id = $2`,
+        [txHash, row.id],
+      );
+      return { status: 'CONFIRMED', txHash, amountShannons: row.amountShannons };
+    } catch (err) {
+      await pool.query(`UPDATE wallet_transfers SET status = 'PENDING' WHERE id = $1`, [row.id]);
+      throw new ApiError(502, err instanceof Error ? err.message : 'L1 withdraw transfer failed');
+    }
+  });
 
   app.get('/ws/auctions/:id', { websocket: true }, (socket, request) => {
     const parsed = idParams.safeParse(request.params);
