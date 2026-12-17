@@ -114,11 +114,16 @@ export function RoomDirectoryClient() {
         return !q || room.title.toLowerCase().includes(q) || (room.communityHost ?? '').toLowerCase().includes(q);
       })
       .sort((a, b) => {
+        const aIsSettled = a.status === 'SETTLED';
+        const bIsSettled = b.status === 'SETTLED';
+        if (aIsSettled !== bIsSettled) return aIsSettled ? 1 : -1;
         if (a.featuredPinned !== b.featuredPinned) return a.featuredPinned ? -1 : 1;
         if (sortBy === 'highest') {
           const diff = BigInt(b.highestAmountShannons) - BigInt(a.highestAmountShannons);
           if (diff !== 0n) return diff > 0n ? 1 : -1;
-          return BigInt(b.reserveAmountShannons) > BigInt(a.reserveAmountShannons) ? 1 : -1;
+          const rDiff = BigInt(b.reserveAmountShannons) - BigInt(a.reserveAmountShannons);
+          if (rDiff !== 0n) return rDiff > 0n ? 1 : -1;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
         }
         if (sortBy === 'ending') {
           const aTime = a.status === 'SETTLED' ? Number.MAX_SAFE_INTEGER : new Date(a.endAt).getTime();
