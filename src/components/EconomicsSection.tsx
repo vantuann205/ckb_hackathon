@@ -15,7 +15,7 @@ export function EconomicsSection() {
     <section className="section writing-section shell" id="economics" aria-labelledby="writing-title">
       <div className="section-intro writing-intro" data-reveal>
         <div>
-          <span className="section-kicker">04 / Revenue & Unit Economics</span>
+          <span className="section-kicker">03 / Revenue & Unit Economics</span>
           <h2 id="writing-title">
             Sustainable fees,
             <br />

@@ -27,6 +27,7 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
     ? [
         { label: 'Overview', href: '#top' },
         { label: 'Architecture', href: '#architecture' },
+        { label: 'Roadmap', href: '#roadmap' },
         { label: 'Economics', href: '#economics' },
       ]
     : [

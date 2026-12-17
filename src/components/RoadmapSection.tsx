@@ -8,7 +8,7 @@ export function RoadmapSection() {
     <section className="section journey-section" id="roadmap" aria-labelledby="journey-title">
       <div className="shell journey-grid">
         <div className="journey-heading" data-reveal>
-          <span className="section-kicker">03 / Execution Roadmap</span>
+          <span className="section-kicker">02 / Execution Roadmap</span>
           <h2 id="journey-title">
             From Hackathon MVP
             <br />

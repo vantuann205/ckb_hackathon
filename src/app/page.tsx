@@ -1,7 +1,6 @@
 import React from 'react';
 import { HeroSection } from '@/components/HeroSection';
 import { ProofMarquee } from '@/components/ProofMarquee';
-import { FeaturedRoomsSection } from '@/components/FeaturedRoomsSection';
 import { ArchitectureSection } from '@/components/ArchitectureSection';
 import { RoadmapSection } from '@/components/RoadmapSection';
 import { EconomicsSection } from '@/components/EconomicsSection';
@@ -13,7 +12,6 @@ export default function HomePage() {
     <>
       <HeroSection />
       <ProofMarquee />
-      <FeaturedRoomsSection />
       <ArchitectureSection />
       <RoadmapSection />
       <EconomicsSection />

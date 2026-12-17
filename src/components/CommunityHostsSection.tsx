@@ -8,7 +8,7 @@ export function CommunityHostsSection() {
     <section className="section builder-section shell" id="pmf" aria-labelledby="builder-title">
       <div className="builder-grid">
         <div className="builder-story" data-reveal>
-          <span className="section-kicker">05 / Community Distribution & PMF</span>
+          <span className="section-kicker">04 / Community Distribution & PMF</span>
           <h2 id="builder-title">
             Built for Discord.
             <br />

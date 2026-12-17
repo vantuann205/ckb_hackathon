@@ -6,7 +6,7 @@ export function ArchitectureSection() {
     <section className="section expertise-section shell" id="architecture" aria-labelledby="expertise-title">
       <div className="section-intro compact" data-reveal>
         <div>
-          <span className="section-kicker">02 / Fiber + CKB System Design</span>
+          <span className="section-kicker">01 / Fiber + CKB System Design</span>
           <h2 id="expertise-title">
             Off-chain speed,
             <br />
