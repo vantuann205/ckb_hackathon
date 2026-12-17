@@ -742,15 +742,32 @@
 
 .room-status-pill.status-live,
 .room-status-pill.status-active {
-  background: color-mix(in srgb, var(--teal) 18%, transparent);
-  color: var(--teal);
+  background: rgba(5, 150, 105, 0.16);
+  color: #047857;
+  border: 1px solid rgba(5, 150, 105, 0.32);
+}
+
+[data-theme='dark'] .room-status-pill.status-live,
+[data-theme='dark'] .room-status-pill.status-active {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.35);
 }
 
 .room-status-pill.status-ending_soon,
 .room-status-pill.status-awaiting_bond,
 .room-status-pill.status-settling {
-  background: color-mix(in srgb, var(--orange) 18%, transparent);
-  color: var(--orange);
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+  border: 1px solid rgba(217, 119, 6, 0.32);
+}
+
+[data-theme='dark'] .room-status-pill.status-ending_soon,
+[data-theme='dark'] .room-status-pill.status-awaiting_bond,
+[data-theme='dark'] .room-status-pill.status-settling {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.35);
 }
 
 .room-status-pill.status-settled {
@@ -3271,20 +3288,47 @@
   cursor: not-allowed;
 }
 
-.funds-delta-stack {
-  display: grid;
-  gap: 2px;
+.delta-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.funds-delta-stack .delta-pos {
-  color: var(--teal);
+.delta-pill.delta-pos {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+  border: 1px solid rgba(5, 150, 105, 0.3);
 }
 
-.funds-delta-stack .delta-neg {
-  color: var(--orange);
+.delta-pill.delta-neg {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+  border: 1px solid rgba(220, 38, 38, 0.28);
+}
+
+[data-theme='dark'] .delta-pill.delta-pos {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.34);
+}
+
+[data-theme='dark'] .delta-pill.delta-neg {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+  border: 1px solid rgba(248, 113, 113, 0.34);
+}
+
+.delta-muted {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
 }
 
 .funds-history-modal {

@@ -48,12 +48,12 @@ type WalletOverviewResponse = {
   history: WalletHistoryItem[];
 };
 
-function formatSignedCkbDelta(shannonsStr: string, label: 'L1' | 'L2'): string | null {
+function formatSignedCkbAmount(shannonsStr: string): string | null {
   const val = BigInt(shannonsStr || '0');
   if (val === 0n) return null;
   const absCkb = Number(val < 0n ? -val : val) / 100_000_000;
   const formatted = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(absCkb);
-  return `${label} ${val > 0n ? '+' : '-'}${formatted} CKB`;
+  return `${val > 0n ? '+' : '-'}${formatted} CKB`;
 }
 
 export function FundsClient() {
@@ -510,15 +510,16 @@ export function FundsClient() {
                   <tr>
                     <th>Activity</th>
                     <th>Date &amp; Time</th>
-                    <th>Balance Change</th>
+                    <th>L1 Change</th>
+                    <th>L2 Change</th>
                     <th>Status</th>
                     <th>Reference</th>
                   </tr>
                 </thead>
                 <tbody>
                   {recentHistory.map((item) => {
-                    const l1Change = formatSignedCkbDelta(item.l1DeltaShannons, 'L1');
-                    const l2Change = formatSignedCkbDelta(item.l2DeltaShannons, 'L2');
+                    const l1Change = formatSignedCkbAmount(item.l1DeltaShannons);
+                    const l2Change = formatSignedCkbAmount(item.l2DeltaShannons);
                     return (
                       <tr key={item.id}>
                         <td>
@@ -527,18 +528,22 @@ export function FundsClient() {
                         </td>
                         <td translate="no">{new Date(item.createdAt).toLocaleString()}</td>
                         <td translate="no">
-                          <div className="funds-delta-stack">
-                            {l1Change && (
-                              <span className={item.l1DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}>
-                                {l1Change}
-                              </span>
-                            )}
-                            {l2Change && (
-                              <span className={item.l2DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}>
-                                {l2Change}
-                              </span>
-                            )}
-                          </div>
+                          {l1Change ? (
+                            <span className={`delta-pill ${item.l1DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}`}>
+                              {l1Change}
+                            </span>
+                          ) : (
+                            <span className="delta-muted">—</span>
+                          )}
+                        </td>
+                        <td translate="no">
+                          {l2Change ? (
+                            <span className={`delta-pill ${item.l2DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}`}>
+                              {l2Change}
+                            </span>
+                          ) : (
+                            <span className="delta-muted">—</span>
+                          )}
                         </td>
                         <td>
                           <span
@@ -572,7 +577,7 @@ export function FundsClient() {
                   })}
                   {!loadingOverview && recentHistory.length === 0 && (
                     <tr>
-                      <td colSpan={5}>No deposits, withdrawals, or hold locks yet.</td>
+                      <td colSpan={6}>No deposits, withdrawals, or hold locks yet.</td>
                     </tr>
                   )}
                 </tbody>
@@ -633,15 +638,16 @@ export function FundsClient() {
                   <tr>
                     <th>Activity</th>
                     <th>Date &amp; Time</th>
-                    <th>Balance Change</th>
+                    <th>L1 Change</th>
+                    <th>L2 Change</th>
                     <th>Status</th>
                     <th>Reference</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredHistory.map((item) => {
-                    const l1Change = formatSignedCkbDelta(item.l1DeltaShannons, 'L1');
-                    const l2Change = formatSignedCkbDelta(item.l2DeltaShannons, 'L2');
+                    const l1Change = formatSignedCkbAmount(item.l1DeltaShannons);
+                    const l2Change = formatSignedCkbAmount(item.l2DeltaShannons);
                     return (
                       <tr key={item.id}>
                         <td>
@@ -650,18 +656,22 @@ export function FundsClient() {
                         </td>
                         <td translate="no">{new Date(item.createdAt).toLocaleString()}</td>
                         <td translate="no">
-                          <div className="funds-delta-stack">
-                            {l1Change && (
-                              <span className={item.l1DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}>
-                                {l1Change}
-                              </span>
-                            )}
-                            {l2Change && (
-                              <span className={item.l2DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}>
-                                {l2Change}
-                              </span>
-                            )}
-                          </div>
+                          {l1Change ? (
+                            <span className={`delta-pill ${item.l1DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}`}>
+                              {l1Change}
+                            </span>
+                          ) : (
+                            <span className="delta-muted">—</span>
+                          )}
+                        </td>
+                        <td translate="no">
+                          {l2Change ? (
+                            <span className={`delta-pill ${item.l2DeltaShannons.startsWith('-') ? 'delta-neg' : 'delta-pos'}`}>
+                              {l2Change}
+                            </span>
+                          ) : (
+                            <span className="delta-muted">—</span>
+                          )}
                         </td>
                         <td>
                           <span
