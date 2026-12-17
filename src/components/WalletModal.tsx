@@ -11,6 +11,15 @@ import { formatCkb, parseNumericInput, sanitizeNumericInput, shortenHash } from 
 
 const WALLET_DEPOSIT_KEY = 'bidlock:wallet-deposit-draft:v1';
 
+type L2HistoryItem = {
+  id: string;
+  type: 'DEPOSIT' | 'WITHDRAW';
+  amountCkb: number;
+  txHash?: string;
+  channelId?: string;
+  createdAt: string;
+};
+
 interface WalletModalProps {
   isOpen: boolean;
   connectedAddress: string | null;
@@ -79,9 +88,38 @@ export function WalletModal({
   const [localError, setLocalError] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [l2History, setL2History] = useState<L2HistoryItem[]>([]);
   const depositSectionRef = useRef<HTMLDivElement | null>(null);
   const notifiedNodeErrRef = useRef<string | null>(null);
   const depositHydratedRef = useRef(false);
+
+  const historyStorageKey =
+    connectedAddress
+      ? `bidlock:l2-history:v1:${networkInfo.network}:${connectedAddress.toLowerCase()}`
+      : null;
+
+  useEffect(() => {
+    if (!historyStorageKey) {
+      setL2History([]);
+      return;
+    }
+    const saved = readDraft<L2HistoryItem[]>(historyStorageKey);
+    setL2History(Array.isArray(saved) ? saved : []);
+  }, [historyStorageKey]);
+
+  const appendHistory = (entry: Omit<L2HistoryItem, 'id' | 'createdAt'>) => {
+    if (!historyStorageKey) return;
+    const item: L2HistoryItem = {
+      ...entry,
+      id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+      createdAt: new Date().toISOString(),
+    };
+    setL2History((prev) => {
+      const next = [item, ...prev].slice(0, 20);
+      writeDraft(historyStorageKey, next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     const saved = readDraft<{ depositInput?: string }>(WALLET_DEPOSIT_KEY);
@@ -174,6 +212,12 @@ export function WalletModal({
     try {
       const res = await openChannel(depositCkb);
       setLastFundingTx(res.fundingTxHash);
+      appendHistory({
+        type: 'DEPOSIT',
+        amountCkb: depositCkb,
+        txHash: res.fundingTxHash,
+        channelId: res.channelId,
+      });
       toast.success(
         'Fiber Channel Opening',
         `Signed ${formatCkb(depositCkb)} funding tx (${shortenHash(res.fundingTxHash, 8, 6)}). Confirming on L1 (~20–40s).`,
@@ -185,12 +229,17 @@ export function WalletModal({
     }
   };
 
-  const handleCloseChannel = async (channelId: string) => {
+  const handleCloseChannel = async (channelId: string, localCkb: number) => {
     clearActionError();
     setLocalError(null);
     try {
       await closeChannel(channelId);
-      toast.success('Channel Closing', 'Cooperative shutdown sent. Remaining CKB will return to your L1 wallet.');
+      appendHistory({
+        type: 'WITHDRAW',
+        amountCkb: localCkb,
+        channelId,
+      });
+      toast.success('Channel Closing', `Withdrawing ${formatCkb(localCkb)} back to your CKB L1 wallet.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to close Fiber channel';
       setLocalError(msg);
@@ -368,15 +417,19 @@ export function WalletModal({
 
                 <div className="browser-fiber-balances">
                   <div>
-                    <small>Wallet L1</small>
+                    <small>Layer 1 Wallet</small>
                     <strong>{l1BalanceCkb === null ? 'Loading...' : formatCkb(l1BalanceCkb)}</strong>
                   </div>
+                  <div>
+                    <small>Layer 2 Total</small>
+                    <strong>{formatCkb(availableL2Ckb + lockedTlcCkb)}</strong>
+                  </div>
                   <div className="is-l2-highlight">
-                    <small>Spendable L2</small>
+                    <small>Available / Withdrawable</small>
                     <strong>{formatCkb(availableL2Ckb)}</strong>
                   </div>
                   <div>
-                    <small>Locked in Bids</small>
+                    <small>Locked in Holds</small>
                     <strong>{formatCkb(lockedTlcCkb)}</strong>
                   </div>
                 </div>
@@ -447,12 +500,12 @@ export function WalletModal({
                           <div>
                             <small>Ready Channel · {shortenHash(ch.channel_id, 8, 6)}</small>
                             <strong>
-                              {formatCkb(localCkb)} available
+                              {formatCkb(localCkb)} withdrawable
                               {pendingOutCkb > 0 ? ` · ${formatCkb(pendingOutCkb)} locked` : ''}
                             </strong>
                             {pendingOutCkb > 0 && (
                               <small style={{ display: 'block', marginTop: 4 }}>
-                                Held in active bid or Seller Bond — returns to Spendable L2 automatically when outbid, settled, or cancelled in Host Studio.
+                                Channel has an active Hold TLC — locked funds cannot be withdrawn until outbid, settled, or cancelled in Host Studio.
                               </small>
                             )}
                           </div>
@@ -462,12 +515,12 @@ export function WalletModal({
                             disabled={Boolean(busyAction) || pendingOutCkb > 0}
                             title={
                               pendingOutCkb > 0
-                                ? 'Cannot close channel while a Hold Bid TLC is still locked'
-                                : 'Close channel and return remaining CKB to your L1 wallet'
+                                ? 'Locked funds cannot be withdrawn while a Hold TLC is active'
+                                : 'Close this channel and withdraw available CKB to L1'
                             }
-                            onClick={() => void handleCloseChannel(ch.channel_id)}
+                            onClick={() => void handleCloseChannel(ch.channel_id, localCkb)}
                           >
-                            Close &amp; Withdraw L1
+                            {pendingOutCkb > 0 ? `Locked (${formatCkb(pendingOutCkb)})` : `Withdraw ${formatCkb(localCkb)}`}
                           </button>
                         </div>
                       );
@@ -517,6 +570,43 @@ export function WalletModal({
                     >
                       {busyAction ?? `Deposit ${formatCkb(depositCkb)} to Fiber L2 (1x Sign)`}
                     </button>
+                  </div>
+                )}
+
+                {l2History.length > 0 && (
+                  <div className="wallet-history-box">
+                    <div className="wallet-history-head">
+                      <strong>Deposit &amp; Withdraw History</strong>
+                      <small>{l2History.length} recent</small>
+                    </div>
+                    <div className="wallet-history-list">
+                      {l2History.map((item) => (
+                        <div key={item.id} className="wallet-history-row">
+                          <div>
+                            <strong>
+                              {item.type === 'DEPOSIT' ? '+' : '-'}
+                              {formatCkb(item.amountCkb)} ({item.type === 'DEPOSIT' ? 'Deposit to L2' : 'Withdraw to L1'})
+                            </strong>
+                            <small>
+                              {new Date(item.createdAt).toLocaleString()}
+                              {item.channelId ? ` · ${shortenHash(item.channelId, 6, 4)}` : ''}
+                            </small>
+                          </div>
+                          <div className="wallet-history-right">
+                            {item.txHash && (
+                              <a
+                                href={explorerTxUrl(item.txHash, networkInfo.explorerBaseUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="table-action-link"
+                              >
+                                Tx ↗
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
