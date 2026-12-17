@@ -88,14 +88,14 @@ async function main() {
       payload: webhookBody });
     assert.equal(acceptedWebhook.statusCode, 200);
     const a = await call('POST', `/api/auctions/${auctionId}/bids`, bidderA.token,
-      { amountShannons: '10000000000', idempotencyKey: 'a-1' });
+      { amountShannons: '11000000000', idempotencyKey: 'a-1' });
     const repeat = await call('POST', `/api/auctions/${auctionId}/bids`, bidderA.token,
-      { amountShannons: '10000000000', idempotencyKey: 'a-1' });
+      { amountShannons: '11000000000', idempotencyKey: 'a-1' });
     assert.equal(repeat.bid.id, a.bid.id);
     await call('POST', `/api/dev/invoices/${a.invoice.paymentHash}/accept`, bidderA.token);
     const tooLow = await app.inject({ method: 'POST', url: `/api/auctions/${auctionId}/bids`,
       headers: { authorization: `Bearer ${bidderB.token}`, 'content-type': 'application/json' },
-      payload: JSON.stringify({ amountShannons: '10500000000', idempotencyKey: 'b-too-low' }) });
+      payload: JSON.stringify({ amountShannons: '11500000000', idempotencyKey: 'b-too-low' }) });
     assert.equal(tooLow.statusCode, 409);
     assert.match(tooLow.body, /Minimum bid is/);
     const b = await call('POST', `/api/auctions/${auctionId}/bids`, bidderB.token,
