@@ -46,6 +46,7 @@ export class FiberHoldInvoiceAdapter implements IHoldInvoiceAdapter {
         ...(this.options.token ? { authorization: `Bearer ${this.options.token}` } : {}),
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(12_000),
     });
     const payload = await response.json() as { result?: T; error?: { code: number; message: string } };
     if (!response.ok) throw new FiberRpcError(`Fiber RPC HTTP ${response.status}`);
