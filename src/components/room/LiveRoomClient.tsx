@@ -715,15 +715,6 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 </div>
               </div>
             )}
-
-            {error && (
-              <AlertBanner
-                variant="error"
-                title="Bidding Error"
-                message={error}
-                onDismiss={() => setError(null)}
-              />
-            )}
           </div>
 
           <div className="settlement-inspector-card">
