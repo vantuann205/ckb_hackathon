@@ -560,12 +560,12 @@ export function FundsClient() {
                               href={explorerTxUrl(item.txHash, networkInfo.explorerBaseUrl)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="table-action-link"
+                              className="studio-action-btn is-primary"
                             >
                               Tx <Icon name="arrow-up-right" size={14} />
                             </a>
                           ) : item.auctionId ? (
-                            <Link className="table-action-link" href={`/rooms/${item.auctionId}`}>
+                            <Link className="studio-action-btn is-primary" href={`/rooms/${item.auctionId}`}>
                               Room <Icon name="arrow-up-right" size={14} />
                             </Link>
                           ) : (
@@ -688,13 +688,13 @@ export function FundsClient() {
                               href={explorerTxUrl(item.txHash, networkInfo.explorerBaseUrl)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="table-action-link"
+                              className="studio-action-btn is-primary"
                             >
                               Tx <Icon name="arrow-up-right" size={14} />
                             </a>
                           ) : item.auctionId ? (
                             <Link
-                              className="table-action-link"
+                              className="studio-action-btn is-primary"
                               href={`/rooms/${item.auctionId}`}
                               onClick={() => setHistoryModalOpen(false)}
                             >

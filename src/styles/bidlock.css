@@ -2007,17 +2007,43 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 28px;
-  padding: 0 11px;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: var(--paper);
   color: var(--ink);
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 700;
   line-height: 1;
+  text-decoration: none;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.studio-action-btn.is-primary {
+  border-color: rgba(5, 150, 105, 0.34);
+  background: rgba(5, 150, 105, 0.1);
+  color: #047857;
+}
+
+.studio-action-btn.is-primary:hover {
+  background: #047857;
+  color: #ffffff;
+  border-color: #047857;
+}
+
+[data-theme='dark'] .studio-action-btn.is-primary {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+}
+
+[data-theme='dark'] .studio-action-btn.is-primary:hover {
+  background: #10b981;
+  color: #0b0f0e;
+  border-color: #10b981;
 }
 
 .studio-action-btn.is-danger {

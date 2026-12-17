@@ -101,11 +101,16 @@ export function SellerDashboardClient() {
         </tr></thead><tbody>
           {data.auctions.map((room) => {
             const canCancel = ['AWAITING_BOND', 'ACTIVE'].includes(room.status) && !room.highestBidId;
+            const highestCkb = shannonsToCkb(room.highestAmountShannons);
+            const reserveCkb = shannonsToCkb(room.reserveAmountShannons);
             return (
               <tr key={room.id}>
                 <td><strong>{room.title}</strong><small>{room.assetReference ?? room.category ?? ''}</small></td>
-                <td>{room.communityHost ?? '—'}</td>
-                <td>{formatCkb(shannonsToCkb(room.highestAmountShannons))}</td>
+                <td>{room.communityHost || 'Direct Seller'}</td>
+                <td translate="no">
+                  <strong>{highestCkb > 0 ? formatCkb(highestCkb) : 'No bids yet'}</strong>
+                  <small>Reserve: {formatCkb(reserveCkb)}</small>
+                </td>
                 <td><span className={`room-status-pill status-${room.status.toLowerCase()}`}>{room.status}</span></td>
                 <td>
                   <div className="studio-action-group">
@@ -139,7 +144,7 @@ export function SellerDashboardClient() {
                         </button>
                       </>
                     )}
-                    <Link className="table-action-link" href={`/rooms/${room.id}`}>
+                    <Link className="studio-action-btn is-primary" href={`/rooms/${room.id}`}>
                       Inspect <Icon name="arrow-up-right" size={14} />
                     </Link>
                   </div>
