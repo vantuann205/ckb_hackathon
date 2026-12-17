@@ -2214,7 +2214,34 @@
 }
 
 .settled-explorer-row {
-  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.button-danger {
+  background: var(--danger);
+  color: #ffffff;
+  border-color: var(--danger);
+}
+
+.button-danger:hover {
+  filter: brightness(1.08);
+  color: #ffffff;
+}
+
+.button-danger-ghost {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.button-danger-ghost:hover {
+  background: var(--danger);
+  color: #ffffff;
+  border-color: var(--danger);
 }
 
 .copy-chip-btn {

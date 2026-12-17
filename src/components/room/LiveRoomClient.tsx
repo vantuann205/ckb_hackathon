@@ -584,13 +584,13 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     : 'A bid is already locked in this room. By protocol rules, the room cannot be cancelled until the countdown ends.'}
                 </p>
                 <div className="settled-explorer-row">
-                  <Link className="button button-primary" href="/dashboard">
+                  <Link className="button button-ghost" href="/dashboard">
                     Open Host Studio <Icon name="arrow-right" size={16} />
                   </Link>
                   {!room.highestBidId && !confirmCancel && (
                     <button
                       type="button"
-                      className="button button-ghost"
+                      className="button button-danger-ghost"
                       disabled={busy}
                       onClick={() => setConfirmCancel(true)}
                     >
@@ -601,7 +601,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     <>
                       <button
                         type="button"
-                        className="button button-primary"
+                        className="button button-danger"
                         disabled={busy}
                         onClick={() => void handleCancelRoom()}
                       >
