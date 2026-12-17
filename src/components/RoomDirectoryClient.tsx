@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { RoomCategory, RoomStatus } from '@/types/auction';
+import { ROOM_CATEGORIES, type RoomCategory, type RoomStatus } from '@/types/auction';
 import { ckbToUsd, formatCkb, formatCountdown, formatUsd } from '@/utils/format';
 import { Icon } from './Icon';
 import { AlertBanner } from './AlertBanner';
@@ -15,7 +15,7 @@ const STATUS_FILTERS: Array<{ label: string; value: 'ALL' | RoomStatus }> = [
   { label: 'Settled on CKB', value: 'SETTLED' },
 ];
 
-const CATEGORIES: Array<'ALL' | RoomCategory> = ['ALL', 'Spore NFT', 'Node Pass', 'Collectibles', 'OTC Bundle'];
+const CATEGORIES: Array<'ALL' | RoomCategory> = ['ALL', ...ROOM_CATEGORIES];
 
 export function RoomDirectoryClient() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | RoomStatus>('ALL');

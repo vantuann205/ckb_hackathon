@@ -2,7 +2,28 @@ export type InvoiceState = 'HOLD_LOCKED' | 'OUTBID_CANCELLED' | 'SETTLED_L1' | '
 
 export type RoomStatus = 'LIVE' | 'ENDING_SOON' | 'SETTLED';
 
-export type RoomCategory = 'Spore NFT' | 'Node Pass' | 'Collectibles' | 'OTC Bundle';
+export const REAL_WORLD_CATEGORIES = [
+  'Sneakers & Streetwear',
+  'Watches & Jewelry',
+  'Tech & Hardware',
+  'Trading Cards',
+  'Art & Antiques',
+  'Collectibles',
+  'Real-World Goods',
+] as const;
+
+export const DIGITAL_CATEGORIES = [
+  'Spore NFT',
+  'Node Pass',
+  'OTC Bundle',
+] as const;
+
+export const ROOM_CATEGORIES = [
+  ...REAL_WORLD_CATEGORIES,
+  ...DIGITAL_CATEGORIES,
+] as const;
+
+export type RoomCategory = (typeof ROOM_CATEGORIES)[number];
 
 export type CardAccent = 'teal' | 'violet' | 'orange';
 

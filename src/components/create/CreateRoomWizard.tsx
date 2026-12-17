@@ -2,7 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import type { RoomCategory } from '@/types/auction';
+import {
+  DIGITAL_CATEGORIES,
+  REAL_WORLD_CATEGORIES,
+  type RoomCategory,
+} from '@/types/auction';
 import {
   calculateFeeSplit,
   ckbToUsd,
@@ -18,8 +22,6 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
 
-const CATEGORIES: RoomCategory[] = ['Spore NFT', 'Node Pass', 'Collectibles', 'OTC Bundle'];
-
 export function CreateRoomWizard() {
   const { connectedAddress, apiToken, authError, openWalletModal } = useWallet();
   const {
@@ -33,9 +35,9 @@ export function CreateRoomWizard() {
   } = useFiberBrowserNode();
   const toast = useToast();
   const [step, setStep] = useState(1);
-  const [title, setTitle] = useState('CKB Genesis Ranger Spore #108');
-  const [category, setCategory] = useState<RoomCategory>('Spore NFT');
-  const [assetId, setAssetId] = useState('0x7c9a...spore_dob_108');
+  const [title, setTitle] = useState('Seiko Prospex Diver Automatic — Limited Box');
+  const [category, setCategory] = useState<RoomCategory>('Watches & Jewelry');
+  const [assetId, setAssetId] = useState('Serial #SPB143-8824 · Full Box & Invoice');
   const [reserveInput, setReserveInput] = useState('1000');
   const [minIncrementInput, setMinIncrementInput] = useState('100');
   const [durationSeconds, setDurationSeconds] = useState(300);
@@ -240,16 +242,38 @@ export function CreateRoomWizard() {
                   <label>
                     <span>Asset Category</span>
                     <select value={category} onChange={(e) => setCategory(e.target.value as RoomCategory)}>
-                      {CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
+                      <optgroup label="Real-World & Physical Goods">
+                        {REAL_WORLD_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Digital & CKB Assets">
+                        {DIGITAL_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
                   </label>
                   <label>
-                    <span>CKB Spore ID or Collectible Proof Reference</span>
-                    <input type="text" value={assetId} onChange={(e) => setAssetId(e.target.value)} />
+                    <span>
+                      {(DIGITAL_CATEGORIES as readonly string[]).includes(category)
+                        ? 'CKB Spore ID or On-Chain Proof Reference'
+                        : 'Serial / Authenticity Proof / Escrow Tag'}
+                    </span>
+                    <input
+                      type="text"
+                      placeholder={
+                        (DIGITAL_CATEGORIES as readonly string[]).includes(category)
+                          ? 'e.g. 0x7c9a...spore_dob_108'
+                          : 'e.g. Serial #SN-88241 · Receipt / StockX / Unboxing Proof'
+                      }
+                      value={assetId}
+                      onChange={(e) => setAssetId(e.target.value)}
+                    />
                   </label>
                 </div>
               )}
