@@ -1481,6 +1481,75 @@
   opacity: 0.78;
 }
 
+.wizard-boost-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .wizard-boost-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wizard-boost-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.wizard-boost-card:hover {
+  border-color: var(--teal);
+  transform: translateY(-1px);
+}
+
+.wizard-boost-card.is-selected {
+  border-color: var(--teal);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--teal);
+}
+
+.wizard-boost-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wizard-boost-card-head strong {
+  font-size: 0.94rem;
+}
+
+.wizard-boost-price {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.wizard-boost-card.is-selected .wizard-boost-price {
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  border-color: var(--inverse-surface);
+}
+
+.wizard-boost-card p {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 .wizard-checkbox-row {
   display: flex !important;
   align-items: flex-start;

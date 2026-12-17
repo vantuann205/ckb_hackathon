@@ -22,6 +22,13 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
 
+const HOST_PRESETS = [
+  { label: 'Direct Seller (No Host)', value: '' },
+  { label: 'CKB Collectors Guild (Discord)', value: 'CKB Collectors Guild (Discord)' },
+  { label: 'Watch & Sneaker Club (Telegram)', value: 'Watch & Sneaker Club (Telegram)' },
+  { label: 'Nervos Vietnam Community', value: 'Nervos Vietnam Community' },
+] as const;
+
 const DURATION_OPTIONS = [
   { seconds: 90, title: '90 Seconds', hint: 'Quick Test' },
   { seconds: 300, title: '5 Minutes', hint: 'Live Demo' },
@@ -420,21 +427,76 @@ export function CreateRoomWizard() {
 
               {step === 3 && (
                 <div className="wizard-fields">
-                  <label>
-                    <span>Community Host / Referral Group (20% Fee Split)</span>
-                    <input type="text" value={communityHost} onChange={(e) => setCommunityHost(e.target.value)} />
-                  </label>
-                  <label className="wizard-checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={featuredBoost}
-                      onChange={(e) => setFeaturedBoost(e.target.checked)}
-                    />
-                    <div>
-                      <strong>Pin in Featured Discovery Feed ($10 flat add-on)</strong>
-                      <small>Pins this room at the top of the /rooms directory for maximum bidder liquidity.</small>
+                  <div className="wizard-field-block">
+                    <div className="wizard-field-label">
+                      <span>Community Host / Referral Group</span>
+                      <small>20% fee split on settlement</small>
                     </div>
-                  </label>
+                    <input
+                      type="text"
+                      placeholder="Leave blank for Direct Seller, or enter Discord / Telegram group..."
+                      value={communityHost}
+                      onChange={(e) => setCommunityHost(e.target.value)}
+                    />
+                    <div className="wizard-chip-grid" role="group" aria-label="Community host presets">
+                      {HOST_PRESETS.map((preset) => {
+                        const active = communityHost.trim() === preset.value;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            className={`wizard-cat-chip${active ? ' is-selected' : ''}`}
+                            onClick={() => setCommunityHost(preset.value)}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="wizard-field-block">
+                    <div className="wizard-field-label">
+                      <span>Discovery Placement</span>
+                      <small>Choose visibility tier</small>
+                    </div>
+                    <div className="wizard-boost-grid" role="radiogroup" aria-label="Discovery placement tier">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!featuredBoost}
+                        className={`wizard-boost-card${!featuredBoost ? ' is-selected' : ''}`}
+                        onClick={() => setFeaturedBoost(false)}
+                      >
+                        <div className="wizard-boost-card-head">
+                          <strong>Standard Listing</strong>
+                          <span className="wizard-boost-price">Free</span>
+                        </div>
+                        <p>Listed in the /rooms directory under {category} with full Fiber L2 bidding.</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={featuredBoost}
+                        className={`wizard-boost-card${featuredBoost ? ' is-selected' : ''}`}
+                        onClick={() => setFeaturedBoost(true)}
+                      >
+                        <div className="wizard-boost-card-head">
+                          <strong>Featured Pin</strong>
+                          <span className="wizard-boost-price">$10 Add-on</span>
+                        </div>
+                        <p>Pinned at the top of /rooms and the homepage rail for maximum bidder liquidity.</p>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="wizard-rule-callout" translate="no">
+                    <strong>Projected Settlement Split (at Reserve):</strong> Gross fee{' '}
+                    <strong>{formatUsd(estSplit.grossFeeUsd)}</strong>, Host share{' '}
+                    <strong>{communityHost.trim() ? formatUsd(estSplit.adminShareUsd) : '$0.00'}</strong>, Boost{' '}
+                    <strong>{featuredBoost ? '$10.00' : '$0.00'}</strong>
+                  </div>
                 </div>
               )}
 
