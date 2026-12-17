@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   DIGITAL_CATEGORIES,
@@ -21,6 +21,27 @@ import { useWallet } from '../AppShell';
 import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
+import { clearDraft, readDraft, writeDraft } from '@/lib/storage';
+
+const CREATE_DRAFT_KEY = 'bidlock:create-room-draft:v1';
+
+type CreateRoomDraft = {
+  step: number;
+  title: string;
+  category: RoomCategory;
+  assetId: string;
+  description: string;
+  reserveInput: string;
+  minIncrementInput: string;
+  durationSeconds: number;
+  hoursInput: string;
+  minutesInput: string;
+  communityHost: string;
+  featuredBoost: boolean;
+  bondDepositInput: string;
+  createdAuctionId: string | null;
+  bondInvoice: ApiInvoice | null;
+};
 
 const HOST_PRESETS = [
   { label: 'Direct Seller (No Host)', value: '' },
@@ -81,6 +102,75 @@ export function CreateRoomWizard() {
   const [bondDepositInput, setBondDepositInput] = useState('450');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const draftHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const saved = readDraft<Partial<CreateRoomDraft>>(CREATE_DRAFT_KEY);
+    if (saved) {
+      if (typeof saved.step === 'number' && saved.step >= 1 && saved.step <= 4) setStep(saved.step);
+      if (typeof saved.title === 'string') setTitle(saved.title);
+      if (typeof saved.category === 'string') setCategory(saved.category);
+      if (typeof saved.assetId === 'string') setAssetId(saved.assetId);
+      if (typeof saved.description === 'string') setDescription(saved.description);
+      if (typeof saved.reserveInput === 'string') setReserveInput(saved.reserveInput);
+      if (typeof saved.minIncrementInput === 'string') setMinIncrementInput(saved.minIncrementInput);
+      if (typeof saved.durationSeconds === 'number' && saved.durationSeconds >= 60 && saved.durationSeconds <= MAX_DURATION_SECONDS) {
+        setDurationSeconds(saved.durationSeconds);
+      }
+      if (typeof saved.hoursInput === 'string') setHoursInput(saved.hoursInput);
+      if (typeof saved.minutesInput === 'string') setMinutesInput(saved.minutesInput);
+      if (typeof saved.communityHost === 'string') setCommunityHost(saved.communityHost);
+      if (typeof saved.featuredBoost === 'boolean') setFeaturedBoost(saved.featuredBoost);
+      if (typeof saved.bondDepositInput === 'string') setBondDepositInput(saved.bondDepositInput);
+      if (typeof saved.createdAuctionId === 'string') setCreatedAuctionId(saved.createdAuctionId);
+      if (saved.bondInvoice && new Date(saved.bondInvoice.paymentDeadlineAt).getTime() > Date.now()) {
+        setBondInvoice(saved.bondInvoice);
+      }
+    }
+    draftHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    if (launched) {
+      clearDraft(CREATE_DRAFT_KEY);
+      return;
+    }
+    writeDraft<CreateRoomDraft>(CREATE_DRAFT_KEY, {
+      step,
+      title,
+      category,
+      assetId,
+      description,
+      reserveInput,
+      minIncrementInput,
+      durationSeconds,
+      hoursInput,
+      minutesInput,
+      communityHost,
+      featuredBoost,
+      bondDepositInput,
+      createdAuctionId,
+      bondInvoice,
+    });
+  }, [
+    launched,
+    step,
+    title,
+    category,
+    assetId,
+    description,
+    reserveInput,
+    minIncrementInput,
+    durationSeconds,
+    hoursInput,
+    minutesInput,
+    communityHost,
+    featuredBoost,
+    bondDepositInput,
+    createdAuctionId,
+    bondInvoice,
+  ]);
 
   const reserveCkb = parseNumericInput(reserveInput, 0);
   const minIncrementCkb = parseNumericInput(minIncrementInput, 0);
@@ -278,6 +368,7 @@ export function CreateRoomWizard() {
                   type="button"
                   className="button button-ghost"
                   onClick={() => {
+                    clearDraft(CREATE_DRAFT_KEY);
                     setLaunched(false);
                     setStep(1);
                     setCreatedAuctionId(null);

@@ -6,7 +6,10 @@ import { AlertBanner } from './AlertBanner';
 import { useFiberBrowserNode } from './FiberBrowserNodeContext';
 import { useToast } from './ToastContext';
 import { explorerAddressUrl, explorerTxUrl } from '@/lib/network';
+import { readDraft, writeDraft } from '@/lib/storage';
 import { formatCkb, parseNumericInput, sanitizeNumericInput, shortenHash } from '@/utils/format';
+
+const WALLET_DEPOSIT_KEY = 'bidlock:wallet-deposit-draft:v1';
 
 interface WalletModalProps {
   isOpen: boolean;
@@ -78,6 +81,20 @@ export function WalletModal({
   const [refreshing, setRefreshing] = useState(false);
   const depositSectionRef = useRef<HTMLDivElement | null>(null);
   const notifiedNodeErrRef = useRef<string | null>(null);
+  const depositHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const saved = readDraft<{ depositInput?: string }>(WALLET_DEPOSIT_KEY);
+    if (saved?.depositInput && !suggestedDepositCkb) {
+      setDepositInput(saved.depositInput);
+    }
+    depositHydratedRef.current = true;
+  }, [suggestedDepositCkb]);
+
+  useEffect(() => {
+    if (!depositHydratedRef.current) return;
+    writeDraft(WALLET_DEPOSIT_KEY, { depositInput });
+  }, [depositInput]);
 
   useEffect(() => {
     if (!isOpen) return;

@@ -19,6 +19,14 @@ import {
   type ApiBid,
   type ApiInvoice,
 } from '@/lib/backend';
+import { readDraft, writeDraft } from '@/lib/storage';
+
+type RoomDraft = {
+  bidInput: string;
+  channelDepositInput: string;
+  inspectorTab: 'rules' | 'ckb' | 'fees';
+  invoice: ApiInvoice | null;
+};
 import {
   calculateFeeSplit,
   ckbToUsd,
@@ -93,6 +101,35 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const [showL2Prompt, setShowL2Prompt] = useState(false);
   const dismissedAutoPromptRef = useRef<string | null>(null);
   const lastMinRef = useRef<number>(0);
+  const roomDraftKey = `bidlock:room-draft:${auctionId}`;
+  const roomHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const saved = readDraft<Partial<RoomDraft>>(roomDraftKey);
+    if (saved) {
+      if (typeof saved.bidInput === 'string' && saved.bidInput !== '') setBidInput(saved.bidInput);
+      if (typeof saved.channelDepositInput === 'string' && saved.channelDepositInput !== '') {
+        setChannelDepositInput(saved.channelDepositInput);
+      }
+      if (saved.inspectorTab === 'rules' || saved.inspectorTab === 'ckb' || saved.inspectorTab === 'fees') {
+        setInspectorTab(saved.inspectorTab);
+      }
+      if (saved.invoice && new Date(saved.invoice.paymentDeadlineAt).getTime() > Date.now()) {
+        setInvoice(saved.invoice);
+      }
+    }
+    roomHydratedRef.current = true;
+  }, [roomDraftKey]);
+
+  useEffect(() => {
+    if (!roomHydratedRef.current) return;
+    writeDraft<RoomDraft>(roomDraftKey, {
+      bidInput,
+      channelDepositInput,
+      inspectorTab,
+      invoice,
+    });
+  }, [roomDraftKey, bidInput, channelDepositInput, inspectorTab, invoice]);
 
   const bidCkb = parseNumericInput(bidInput, 0);
   const channelDepositCkb = parseNumericInput(channelDepositInput, 0);

@@ -7,6 +7,16 @@ import { ckbToUsd, formatCkb, formatCountdown, formatUsd } from '@/utils/format'
 import { Icon } from './Icon';
 import { AlertBanner } from './AlertBanner';
 import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
+import { readDraft, writeDraft } from '@/lib/storage';
+
+const ROOM_FILTERS_KEY = 'bidlock:rooms-filters:v1';
+
+type RoomFilterDraft = {
+  statusFilter: 'ALL' | RoomStatus;
+  categoryFilter: 'ALL' | RoomCategory;
+  searchQuery: string;
+  sortBy: 'highest' | 'ending' | 'bids';
+};
 
 const STATUS_FILTERS: Array<{ label: string; value: 'ALL' | RoomStatus }> = [
   { label: 'All Rooms', value: 'ALL' },
@@ -26,6 +36,28 @@ export function RoomDirectoryClient() {
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const filtersHydratedRef = React.useRef(false);
+
+  useEffect(() => {
+    const saved = readDraft<Partial<RoomFilterDraft>>(ROOM_FILTERS_KEY);
+    if (saved) {
+      if (saved.statusFilter) setStatusFilter(saved.statusFilter);
+      if (saved.categoryFilter) setCategoryFilter(saved.categoryFilter);
+      if (typeof saved.searchQuery === 'string') setSearchQuery(saved.searchQuery);
+      if (saved.sortBy) setSortBy(saved.sortBy);
+    }
+    filtersHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!filtersHydratedRef.current) return;
+    writeDraft<RoomFilterDraft>(ROOM_FILTERS_KEY, {
+      statusFilter,
+      categoryFilter,
+      searchQuery,
+      sortBy,
+    });
+  }, [statusFilter, categoryFilter, searchQuery, sortBy]);
 
   useEffect(() => {
     const clock = window.setInterval(() => setNow(Date.now()), 1000);
