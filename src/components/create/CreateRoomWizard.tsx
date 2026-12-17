@@ -34,8 +34,6 @@ const MAX_DURATION_SECONDS = 86400; // 24 hours max
 const DURATION_OPTIONS = [
   { seconds: 90, title: '90s', hint: 'Quick Test' },
   { seconds: 300, title: '5m', hint: 'Live Demo' },
-  { seconds: 1800, title: '30m', hint: 'Sprint' },
-  { seconds: 3600, title: '1h', hint: 'Short' },
   { seconds: 21600, title: '6h', hint: 'Flash Drop' },
   { seconds: 43200, title: '12h', hint: 'Half Day' },
   { seconds: 86400, title: '24h', hint: 'Max' },
