@@ -590,24 +590,6 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   </span>
                 </div>
 
-                <div className="bid-presets-row" role="group" aria-label="Quick bid presets" translate="no">
-                  {[
-                    { label: `Min (${formatCkb(minimum)})`, amount: minimum },
-                    { label: `+${formatCkb(increment)} (${formatCkb(minimum + increment)})`, amount: minimum + increment },
-                    { label: `+${formatCkb(increment * 2)} (${formatCkb(minimum + increment * 2)})`, amount: minimum + increment * 2 },
-                    { label: `+${formatCkb(increment * 5)} (${formatCkb(minimum + increment * 5)})`, amount: minimum + increment * 5 },
-                  ].map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      className={`increment-chip${bidCkb === preset.amount ? ' is-selected' : ''}`}
-                      onClick={() => setBidInput(String(preset.amount))}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-
                 {connectedAddress && apiToken && (
                   <div className="l2-balance-bar" translate="no">
                     <div>
