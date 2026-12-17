@@ -766,7 +766,9 @@ export function CreateRoomWizard() {
                     className="button button-primary"
                     onClick={() => {
                       if (step === 1 && title.trim().length < 3) {
-                        setError('Please enter an auction title (at least 3 characters).');
+                        const msg = 'Please enter an auction title (at least 3 characters).';
+                        setError(msg);
+                        toast.warning('Title Required', msg);
                         return;
                       }
                       setError(null);
@@ -781,14 +783,6 @@ export function CreateRoomWizard() {
                   </button>
                 )}
               </div>
-              {error && (
-                <AlertBanner
-                  variant="error"
-                  title="Could Not Continue"
-                  message={error}
-                  onDismiss={() => setError(null)}
-                />
-              )}
             </div>
           )}
         </div>
