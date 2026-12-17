@@ -397,7 +397,7 @@ export function FundsClient() {
               <p className="funds-empty-note">
                 {maxWithdrawableCkb < 100
                   ? `Only ${formatCkb(maxWithdrawableCkb)} is free on Fiber. CKB L1 needs 100 CKB per cell, so instant withdraw is disabled. The ${formatCkb(lockedInBondsCkb + lockedInBidsCkb)} lock stays until the room ends — then Close Channel to return leftover + bond + reserve to L1.`
-                  : 'Pays the amount shown to your L1 wallet. If a bid just unlocked, Fiber waits/retries that same amount — it does not keep 100 CKB.'
+                  : 'Pays the amount shown to your L1 wallet. If a bid just unlocked, Fiber waits then retries that same amount — it does not keep 100 CKB.'}
               </p>
               <button
                 type="button"
