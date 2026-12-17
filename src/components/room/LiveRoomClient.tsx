@@ -824,51 +824,56 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
         </div>
 
         <div className="room-detail-right">
-          <div className="bid-stream-card">
-            <div className="bid-stream-head">
-              <div>
-                <span className="section-kicker">Hold Invoice Stream</span>
-                <h2>Live Bids &amp; Refunds</h2>
-              </div>
-              <span className="stream-count-badge" translate="no">
-                {detail.bids.length} {detail.bids.length === 1 ? 'bid' : 'bids'}
-              </span>
-            </div>
+          {(() => {
+            const visibleBids = detail.bids.filter((b) => b.status !== 'EXPIRED');
+            const expiredCount = detail.bids.length - visibleBids.length;
+            return (
+              <div className="bid-stream-card">
+                <div className="bid-stream-head">
+                  <div>
+                    <span className="section-kicker">Hold Invoice Stream</span>
+                    <h2>Live Bids &amp; Refunds</h2>
+                  </div>
+                  <span className="stream-count-badge" translate="no">
+                    {visibleBids.length} {visibleBids.length === 1 ? 'bid' : 'bids'}
+                  </span>
+                </div>
 
-            {detail.bids.length === 0 ? (
-              <div className="empty-bids-box">
-                <strong>No bids locked yet</strong>
-                <p translate="no">
-                  Place the opening bid of at least {formatCkb(reserve)} to lock the first Fiber Hold Invoice in this room.
-                </p>
-              </div>
-            ) : (
-              <div className="bid-stream-list" translate="no">
-                {detail.bids.map((bid, idx) => {
-                  const amountCkb = shannonsToCkb(bid.amountShannons);
-                  const meta = BID_STATUS_META[bid.status] ?? {
-                    label: bid.status.replaceAll('_', ' '),
-                    badgeClass: 'state-bond_locked',
-                  };
-                  return (
-                    <div key={bid.id} className="bid-stream-row">
-                      <div className="bid-row-left">
-                        <strong>
-                          #{detail.bids.length - idx} · {formatCkb(amountCkb)}
-                        </strong>
-                        <small>
-                          {formatUsd(ckbToUsd(amountCkb))} · {new Date(bid.createdAt).toLocaleTimeString()}
-                        </small>
-                      </div>
-                      <div className="bid-row-right">
-                        <span className={`invoice-badge ${meta.badgeClass}`}>{meta.label}</span>
-                        <small>{shortenHash(bid.id, 6, 4)}</small>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                {visibleBids.length === 0 ? (
+                  <div className="empty-bids-box">
+                    <strong>No locked bids yet</strong>
+                    <p translate="no">
+                      Place the opening bid of at least {formatCkb(reserve)} to lock the first Fiber Hold Invoice in this room.
+                      {expiredCount > 0 ? ` (${expiredCount} unpaid draft${expiredCount > 1 ? 's' : ''} expired)` : ''}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bid-stream-list" translate="no">
+                    {visibleBids.map((bid, idx) => {
+                      const amountCkb = shannonsToCkb(bid.amountShannons);
+                      const meta = BID_STATUS_META[bid.status] ?? {
+                        label: bid.status.replaceAll('_', ' '),
+                        badgeClass: 'state-bond_locked',
+                      };
+                      return (
+                        <div key={bid.id} className="bid-stream-row">
+                          <div className="bid-row-left">
+                            <strong>
+                              #{visibleBids.length - idx} · {formatCkb(amountCkb)}
+                            </strong>
+                            <small>
+                              {formatUsd(ckbToUsd(amountCkb))} · {new Date(bid.createdAt).toLocaleTimeString()}
+                            </small>
+                          </div>
+                          <div className="bid-row-right">
+                            <span className={`invoice-badge ${meta.badgeClass}`}>{meta.label}</span>
+                            <small>{shortenHash(bid.id, 6, 4)}</small>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
             {detail.events.length > 0 && (
               <div className="activity-log-section">
@@ -884,6 +889,8 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               </div>
             )}
           </div>
+            );
+          })()}
         </div>
       </div>
 
