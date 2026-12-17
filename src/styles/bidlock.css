@@ -1335,6 +1335,7 @@
 
 .wizard-fields input[type='text'],
 .wizard-fields input[type='number'],
+.wizard-fields input[inputmode='numeric'],
 .wizard-fields select {
   padding: 12px 14px;
   border-radius: 12px;
@@ -2054,7 +2055,8 @@
   color: #fffdf8;
 }
 
-.fiber-setup-box input[type='number'] {
+.fiber-setup-box input[type='number'],
+.fiber-setup-box input[inputmode='numeric'] {
   width: 130px;
   padding: 9px 12px;
   border-radius: 10px;

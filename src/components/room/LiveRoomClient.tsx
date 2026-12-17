@@ -12,13 +12,23 @@ import { Icon } from '../Icon';
 import {
   api,
   ckbToShannons,
+  readJwtSubject,
   shannonsToCkb,
   wsUrl,
   type ApiAuction,
   type ApiBid,
   type ApiInvoice,
 } from '@/lib/backend';
-import { calculateFeeSplit, ckbToUsd, formatCkb, formatCountdown, formatUsd, shortenHash } from '@/utils/format';
+import {
+  calculateFeeSplit,
+  ckbToUsd,
+  formatCkb,
+  formatCountdown,
+  formatUsd,
+  parseNumericInput,
+  sanitizeNumericInput,
+  shortenHash,
+} from '@/utils/format';
 
 type RoomEvent = {
   id: number | string;
@@ -72,8 +82,8 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   } = useFiberBrowserNode();
   const toast = useToast();
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [bidCkb, setBidCkb] = useState(0);
-  const [channelDepositCkb, setChannelDepositCkb] = useState(700);
+  const [bidInput, setBidInput] = useState('');
+  const [channelDepositInput, setChannelDepositInput] = useState('700');
   const [invoice, setInvoice] = useState<ApiInvoice | null>(null);
   const [inspectorTab, setInspectorTab] = useState<'rules' | 'ckb' | 'fees'>('rules');
   const [copiedInvoice, setCopiedInvoice] = useState(false);
@@ -82,6 +92,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [showL2Prompt, setShowL2Prompt] = useState(false);
   const dismissedAutoPromptRef = useRef<string | null>(null);
+  const lastMinRef = useRef<number>(0);
+
+  const bidCkb = parseNumericInput(bidInput, 0);
+  const channelDepositCkb = parseNumericInput(channelDepositInput, 0);
+  const currentUserId = readJwtSubject(apiToken);
 
   const load = useCallback(async () => {
     try {
@@ -92,7 +107,18 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       const reserve = shannonsToCkb(result.auction.reserveAmountShannons);
       const increment = shannonsToCkb(result.auction.minIncrementShannons);
       const minimum = highest ? Math.max(reserve, highest + increment) : reserve;
-      setBidCkb((old) => (old >= minimum ? old : minimum));
+      const prevMin = lastMinRef.current;
+      lastMinRef.current = minimum;
+      const isEditingBid =
+        typeof document !== 'undefined' && document.activeElement?.id === 'live-bid-input';
+      if (prevMin === 0) {
+        setBidInput((old) => (old === '' ? String(minimum) : old));
+      } else if (minimum > prevMin && !isEditingBid) {
+        setBidInput((old) => {
+          const parsed = parseNumericInput(old, 0);
+          return parsed < minimum ? String(minimum) : old;
+        });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load room');
     }
@@ -160,6 +186,10 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     }
     if (!apiToken) {
       setError(authError ?? 'Wallet login is still connecting.');
+      return;
+    }
+    if (detail && currentUserId && detail.auction.sellerId === currentUserId) {
+      toast.info('Host Cannot Bid', 'You created this room. Sellers cannot place bids on their own auction.');
       return;
     }
     if (detail) {
@@ -274,6 +304,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   useEffect(() => {
     if (!detail || !connectedAddress || !apiToken) return;
     const auction = detail.auction;
+    if (currentUserId && auction.sellerId === currentUserId) return;
     const secs = Math.max(0, Math.floor((new Date(auction.endAt).getTime() - Date.now()) / 1000));
     if (auction.status !== 'ACTIVE' || secs <= 0) return;
     if (nodeState !== 'ready' && nodeState !== 'error') return;
@@ -287,7 +318,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     if (dismissedAutoPromptRef.current === promptKey) return;
     dismissedAutoPromptRef.current = promptKey;
     setShowL2Prompt(true);
-  }, [detail, connectedAddress, apiToken, nodeState, pendingChannels.length, availableL2Ckb, auctionId]);
+  }, [detail, connectedAddress, apiToken, currentUserId, nodeState, pendingChannels.length, availableL2Ckb, auctionId]);
 
   if (!detail) {
     return (
@@ -314,6 +345,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const bondCkb = shannonsToCkb(room.sellerBondAmountShannons);
   const minimum = highest ? Math.max(reserve, highest + increment) : reserve;
   const secondsLeft = Math.max(0, Math.floor((new Date(room.endAt).getTime() - now) / 1000));
+  const isSeller = Boolean(currentUserId && room.sellerId === currentUserId);
   const canBid = room.status === 'ACTIVE' && secondsLeft > 0;
   const displayMainCkb = highest > 0 ? highest : reserve;
   const split = calculateFeeSplit(ckbToUsd(displayMainCkb));
@@ -436,7 +468,19 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               </div>
             </div>
 
-            {canBid ? (
+            {canBid && isSeller ? (
+              <div className="settled-notice-box">
+                <strong>You Are Hosting This Auction Room</strong>
+                <p>
+                  Sellers cannot place bids on their own room. Monitor live Fiber Hold Invoices here or manage settlement from Host Studio.
+                </p>
+                <div className="settled-explorer-row">
+                  <Link className="button button-primary" href="/dashboard">
+                    Open Host Studio <Icon name="arrow-right" size={16} />
+                  </Link>
+                </div>
+              </div>
+            ) : canBid ? (
               <div className="bid-input-group">
                 <label htmlFor="live-bid-input" translate="no">
                   {highest > 0
@@ -446,11 +490,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 <div className="bid-input-wrap">
                   <input
                     id="live-bid-input"
-                    type="number"
-                    min={minimum}
-                    step={1}
-                    value={bidCkb}
-                    onChange={(event) => setBidCkb(Number(event.target.value))}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder={String(minimum)}
+                    value={bidInput}
+                    onChange={(event) => setBidInput(sanitizeNumericInput(event.target.value))}
                   />
                   <span translate="no">
                     CKB {Number.isFinite(bidCkb) && bidCkb > 0 ? `· ≈ ${formatUsd(ckbToUsd(bidCkb))}` : ''}
@@ -468,7 +513,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                       key={preset.label}
                       type="button"
                       className={`increment-chip${bidCkb === preset.amount ? ' is-selected' : ''}`}
-                      onClick={() => setBidCkb(preset.amount)}
+                      onClick={() => setBidInput(String(preset.amount))}
                     >
                       {preset.label}
                     </button>
@@ -580,11 +625,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     {pendingChannels.length === 0 && nodeState === 'ready' && (
                       <div className="sheet-actions">
                         <input
-                          type="number"
-                          min={Math.max(150, Math.ceil((requiredBidOrPendingCkb + 80) / 50) * 50)}
-                          step={50}
-                          value={channelDepositCkb}
-                          onChange={(e) => setChannelDepositCkb(Number(e.target.value))}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          placeholder={String(Math.max(150, Math.ceil((requiredBidOrPendingCkb + 80) / 50) * 50))}
+                          value={channelDepositInput}
+                          onChange={(e) => setChannelDepositInput(sanitizeNumericInput(e.target.value))}
                           aria-label="Channel funding amount in CKB"
                         />
                         <button
@@ -800,7 +846,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       </div>
 
       <L2FundingPromptModal
-        isOpen={showL2Prompt}
+        isOpen={showL2Prompt && !isSeller}
         roomTitle={room.title}
         requiredCkb={requiredBidOrPendingCkb}
         availableL2Ckb={availableL2Ckb}

@@ -6,7 +6,7 @@ import { AlertBanner } from './AlertBanner';
 import { useFiberBrowserNode } from './FiberBrowserNodeContext';
 import { useToast } from './ToastContext';
 import { explorerAddressUrl, explorerTxUrl } from '@/lib/network';
-import { formatCkb, shortenHash } from '@/utils/format';
+import { formatCkb, parseNumericInput, sanitizeNumericInput, shortenHash } from '@/utils/format';
 
 interface WalletModalProps {
   isOpen: boolean;
@@ -70,7 +70,8 @@ export function WalletModal({
   } = useFiberBrowserNode();
   const toast = useToast();
 
-  const [depositCkb, setDepositCkb] = useState(suggestedDepositCkb ?? 700);
+  const [depositInput, setDepositInput] = useState(String(suggestedDepositCkb ?? 700));
+  const depositCkb = parseNumericInput(depositInput, 0);
   const [lastFundingTx, setLastFundingTx] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
@@ -94,7 +95,7 @@ export function WalletModal({
 
   useEffect(() => {
     if (isOpen && suggestedDepositCkb && suggestedDepositCkb >= 100) {
-      setDepositCkb(suggestedDepositCkb);
+      setDepositInput(String(suggestedDepositCkb));
     }
   }, [isOpen, suggestedDepositCkb]);
 
@@ -476,11 +477,12 @@ export function WalletModal({
                     </div>
                     <div className="bid-input-wrap">
                       <input
-                        type="number"
-                        min={100}
-                        step={50}
-                        value={depositCkb}
-                        onChange={(e) => setDepositCkb(Number(e.target.value))}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="700"
+                        value={depositInput}
+                        onChange={(e) => setDepositInput(sanitizeNumericInput(e.target.value))}
                         aria-label="Fiber L2 channel deposit in CKB"
                       />
                       <span>≈ {formatCkb(estimatedSpendableCkb)} spendable</span>
@@ -491,7 +493,7 @@ export function WalletModal({
                           key={preset}
                           type="button"
                           className={depositCkb === preset ? 'is-active' : ''}
-                          onClick={() => setDepositCkb(preset)}
+                          onClick={() => setDepositInput(String(preset))}
                         >
                           {preset.toLocaleString()} CKB
                         </button>

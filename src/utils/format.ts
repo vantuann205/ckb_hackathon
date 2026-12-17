@@ -19,6 +19,18 @@ export function ckbToUsd(ckb: number): number {
   return ckb * CKB_USD_RATE;
 }
 
+export function sanitizeNumericInput(raw: string): string {
+  const digits = raw.replace(/\D+/g, '');
+  if (!digits) return '';
+  return digits.replace(/^0+(?=\d)/, '');
+}
+
+export function parseNumericInput(raw: string, fallback = 0): number {
+  if (!raw) return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export function shortenHash(value: string, head = 8, tail = 6): string {
   if (value.length <= head + tail + 3) return value;
   return `${value.slice(0, head)}...${value.slice(-tail)}`;

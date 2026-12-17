@@ -3,7 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { RoomCategory } from '@/types/auction';
-import { calculateFeeSplit, ckbToUsd, formatCkb, formatUsd } from '@/utils/format';
+import {
+  calculateFeeSplit,
+  ckbToUsd,
+  formatCkb,
+  formatUsd,
+  parseNumericInput,
+  sanitizeNumericInput,
+} from '@/utils/format';
 import { Icon } from '../Icon';
 import { AlertBanner } from '../AlertBanner';
 import { useWallet } from '../AppShell';
@@ -29,24 +36,28 @@ export function CreateRoomWizard() {
   const [title, setTitle] = useState('CKB Genesis Ranger Spore #108');
   const [category, setCategory] = useState<RoomCategory>('Spore NFT');
   const [assetId, setAssetId] = useState('0x7c9a...spore_dob_108');
-  const [reserveCkb, setReserveCkb] = useState(1000);
-  const [minIncrementCkb, setMinIncrementCkb] = useState(100);
+  const [reserveInput, setReserveInput] = useState('1000');
+  const [minIncrementInput, setMinIncrementInput] = useState('100');
   const [durationSeconds, setDurationSeconds] = useState(300);
   const [communityHost, setCommunityHost] = useState('CKB Collectors Guild (Discord)');
   const [featuredBoost, setFeaturedBoost] = useState(true);
   const [launched, setLaunched] = useState(false);
   const [createdAuctionId, setCreatedAuctionId] = useState<string | null>(null);
   const [bondInvoice, setBondInvoice] = useState<ApiInvoice | null>(null);
-  const [bondDepositCkb, setBondDepositCkb] = useState(450);
+  const [bondDepositInput, setBondDepositInput] = useState('450');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const reserveCkb = parseNumericInput(reserveInput, 0);
+  const minIncrementCkb = parseNumericInput(minIncrementInput, 0);
+  const bondDepositCkb = parseNumericInput(bondDepositInput, 0);
 
   const sellerBondCkb = Math.max(300, Math.round(reserveCkb * 0.05));
   const estSplit = calculateFeeSplit(ckbToUsd(reserveCkb));
   const hasReadyLiquidity = readyChannels.length > 0 && availableL2Ckb >= sellerBondCkb;
 
   useEffect(() => {
-    setBondDepositCkb(Math.max(450, Math.ceil((sellerBondCkb + 150) / 50) * 50));
+    setBondDepositInput(String(Math.max(450, Math.ceil((sellerBondCkb + 150) / 50) * 50)));
   }, [sellerBondCkb]);
 
   const handleCreateRoom = async () => {
@@ -248,21 +259,23 @@ export function CreateRoomWizard() {
                   <label>
                     <span>Reserve Price (CKB)</span>
                     <input
-                      type="number"
-                      min={10}
-                      step={1}
-                      value={reserveCkb}
-                      onChange={(e) => setReserveCkb(Number(e.target.value))}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      placeholder="1000"
+                      value={reserveInput}
+                      onChange={(e) => setReserveInput(sanitizeNumericInput(e.target.value))}
                     />
                   </label>
                   <label>
                     <span>Minimum Bid Increment (CKB)</span>
                     <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={minIncrementCkb}
-                      onChange={(e) => setMinIncrementCkb(Number(e.target.value))}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      placeholder="100"
+                      value={minIncrementInput}
+                      onChange={(e) => setMinIncrementInput(sanitizeNumericInput(e.target.value))}
                     />
                   </label>
                   <div className="calc-presets wizard-presets" role="group" aria-label="Minimum bid increment presets" translate="no">
@@ -271,7 +284,7 @@ export function CreateRoomWizard() {
                         key={preset}
                         type="button"
                         className={minIncrementCkb === preset ? 'is-active' : ''}
-                        onClick={() => setMinIncrementCkb(preset)}
+                        onClick={() => setMinIncrementInput(String(preset))}
                       >
                         +{preset} CKB
                       </button>
@@ -355,11 +368,12 @@ export function CreateRoomWizard() {
                           {pendingChannels.length === 0 && nodeState === 'ready' && (
                             <div className="bid-console-actions">
                               <input
-                                type="number"
-                                min={Math.max(150, sellerBondCkb + 80)}
-                                step={50}
-                                value={bondDepositCkb}
-                                onChange={(e) => setBondDepositCkb(Number(e.target.value))}
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                placeholder={String(Math.max(150, sellerBondCkb + 80))}
+                                value={bondDepositInput}
+                                onChange={(e) => setBondDepositInput(sanitizeNumericInput(e.target.value))}
                                 aria-label="Channel deposit amount in CKB"
                               />
                               <button
