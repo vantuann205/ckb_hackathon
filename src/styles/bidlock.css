@@ -725,20 +725,29 @@
 }
 
 .room-status-pill {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
-.room-status-pill.status-live {
+.room-status-pill.status-live,
+.room-status-pill.status-active {
   background: color-mix(in srgb, var(--teal) 18%, transparent);
   color: var(--teal);
 }
 
-.room-status-pill.status-ending_soon {
+.room-status-pill.status-ending_soon,
+.room-status-pill.status-awaiting_bond,
+.room-status-pill.status-settling {
   background: color-mix(in srgb, var(--orange) 18%, transparent);
   color: var(--orange);
 }
@@ -748,11 +757,23 @@
   color: var(--violet);
 }
 
+.room-status-pill.status-cancelled,
+.room-status-pill.status-disputed {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+
 .featured-pin-badge {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   background: color-mix(in srgb, var(--yellow) 25%, transparent);
   color: var(--ink);
 }
@@ -855,6 +876,7 @@
 .room-pill-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -863,11 +885,15 @@
 .room-host-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 5px 12px;
+  min-height: 28px;
+  padding: 0 12px;
   border-radius: 999px;
   font-size: 0.74rem;
   font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .room-verify-pill {
@@ -1184,12 +1210,17 @@
 }
 
 .invoice-badge {
-  display: inline-block;
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
   font-size: 0.68rem;
   font-weight: 750;
+  line-height: 1;
   letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
 .invoice-badge.state-hold_locked {
@@ -1415,13 +1446,18 @@
 }
 
 .wizard-cat-chip {
-  padding: 8px 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: var(--paper-light);
   color: var(--ink);
   font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   transition: transform 120ms ease, border-color 120ms ease, background 120ms ease, color 120ms ease;
 }
@@ -1503,12 +1539,17 @@
 }
 
 .wizard-duration-badge {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: var(--paper-light);
   font-size: 0.78rem;
   font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -1596,13 +1637,19 @@
 }
 
 .wizard-boost-price {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: var(--paper-light);
   font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .wizard-boost-card.is-selected .wizard-boost-price {
@@ -1681,6 +1728,7 @@
 .preview-badges {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin: 14px 0 12px;
 }
@@ -1694,13 +1742,17 @@
 .preview-category-pill {
   display: inline-flex;
   align-items: center;
-  padding: 5px 11px;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: var(--paper);
   color: var(--ink);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .preview-desc {
@@ -2269,13 +2321,19 @@
 }
 
 .l2-balance-pill {
-  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 0 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--teal) 16%, transparent);
   color: var(--teal);
   font-family: var(--font-mono);
   font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .l2-balance-pill.is-warn {
