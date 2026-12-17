@@ -7,6 +7,7 @@ import {
   cccScriptToFiberScript,
   clearBrowserFiberStore,
   ensure0x,
+  loadFiberModule,
   normalizePubkey,
   openChannelWithCccSigner,
   startBrowserFiberNode,
@@ -131,41 +132,44 @@ export function FiberBrowserNodeProvider({
 
   useEffect(() => {
     void fetchNetworkInfo();
+    if (typeof window !== 'undefined' && window.crossOriginIsolated) {
+      void loadFiberModule().catch(() => {});
+    }
   }, [fetchNetworkInfo]);
 
   const syncStats = useCallback(async () => {
     const activeSigner = signerRef.current;
-    if (activeSigner && typeof activeSigner.getBalance === 'function') {
-      try {
-        const shannons = await activeSigner.getBalance();
-        setL1BalanceCkb(Number(shannons) / 100_000_000);
-      } catch {
-        // Keep last L1 balance reading if public RPC momentarily throttles.
-      }
-    }
-
     const fiber = fiberRef.current;
     const coordinator = networkInfoRef.current.coordinator;
-    if (!fiber || !coordinator) return;
+    const targetPubkey = coordinator ? normalizePubkey(coordinator.pubkey) : null;
 
-    try {
-      const peersRes = await fiber.listPeers();
-      const targetPubkey = normalizePubkey(coordinator.pubkey);
-      const isConnected = peersRes.peers.some(
+    const [balRes, peersRes, channelsRes] = await Promise.allSettled([
+      activeSigner && typeof activeSigner.getBalance === 'function'
+        ? activeSigner.getBalance()
+        : Promise.resolve(null),
+      fiber && coordinator ? fiber.listPeers() : Promise.resolve(null),
+      fiber && targetPubkey
+        ? fiber.listChannels({ pubkey: targetPubkey, include_closed: false })
+        : Promise.resolve(null),
+    ]);
+
+    if (balRes.status === 'fulfilled' && balRes.value !== null) {
+      setL1BalanceCkb(Number(balRes.value) / 100_000_000);
+    }
+
+    if (peersRes.status === 'fulfilled' && peersRes.value && coordinator && targetPubkey) {
+      const isConnected = peersRes.value.peers.some(
         (peer) => normalizePubkey(peer.pubkey) === targetPubkey,
       );
       setPeerConnected(isConnected);
-      if (!isConnected) {
+      if (!isConnected && fiber) {
         fiber.connectPeer({ address: coordinator.wsMultiaddr, save: true }).catch(() => {});
       }
+    }
 
-      const channelsRes = await fiber.listChannels({
-        pubkey: targetPubkey,
-        include_closed: false,
-      });
-      const list = channelsRes.channels ?? [];
+    if (channelsRes.status === 'fulfilled' && channelsRes.value) {
+      const list = channelsRes.value.channels ?? [];
       setChannels(list);
-
       let avail = 0;
       let locked = 0;
       for (const ch of list) {
@@ -176,8 +180,6 @@ export function FiberBrowserNodeProvider({
       }
       setAvailableL2Ckb(avail);
       setLockedTlcCkb(locked);
-    } catch {
-      // Transient WASM polling error during channel negotiation is ignored.
     }
   }, []);
 
@@ -263,9 +265,17 @@ export function FiberBrowserNodeProvider({
   useEffect(() => {
     if (!walletAddress || !apiToken || !hasSigner) return;
     const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void syncStats();
     }, 3000);
-    return () => window.clearInterval(interval);
+    const onVisible = () => {
+      if (!document.hidden) void syncStats();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [walletAddress, apiToken, hasSigner, syncStats]);
 
   const openChannel = useCallback(
