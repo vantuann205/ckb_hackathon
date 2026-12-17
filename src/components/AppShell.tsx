@@ -106,6 +106,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const onAuthExpired = () => {
+      sessionStorage.removeItem(SESSION_KEY);
+      attemptedAddress.current = null;
+      setApiToken(null);
+      setAuthError('Session expired — please sign in with your wallet again.');
+      setWalletOpen(true);
+    };
+    window.addEventListener('bidlock:auth-expired', onAuthExpired);
+    return () => window.removeEventListener('bidlock:auth-expired', onAuthExpired);
+  }, []);
+
+  useEffect(() => {
     if (!connectedAddress || !apiToken) return;
     sessionStorage.setItem(
       SESSION_KEY,

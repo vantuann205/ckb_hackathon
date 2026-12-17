@@ -73,6 +73,15 @@ export async function createApp(pool: pg.Pool, config: AppConfig): Promise<Coord
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ error: 'Invalid request', details: error.issues });
     if (error instanceof ApiError) return reply.code(error.statusCode).send({ error: error.message });
+    const pgErr = error as { code?: string; constraint?: string; detail?: string };
+    if (
+      pgErr?.code === '23503' &&
+      (pgErr.constraint?.includes('seller_id') ||
+        pgErr.constraint?.includes('bidder_id') ||
+        pgErr.detail?.includes('users'))
+    ) {
+      return reply.code(401).send({ error: 'Session expired — please reconnect your wallet' });
+    }
     app.log.error(error);
     return reply.code(500).send({ error: 'Internal server error' });
   });

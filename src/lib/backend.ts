@@ -43,6 +43,9 @@ export async function api<T>(path: string, options: { method?: string; token?: s
     signal,
   });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && options.token && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bidlock:auth-expired'));
+  }
   if (!response.ok) throw new Error(data.error ?? `API request failed (${response.status})`);
   return data as T;
 }
