@@ -291,6 +291,23 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
 
   app.get('/api/auctions/:id', async (request) => {
     const { id } = idParams.parse(request.params);
+    // Eagerly expire overdue unpaid invoices for this room so serverless deployments reflect EXPIRED immediately.
+    await pool.query(`
+      WITH expired_inv AS (
+        UPDATE hold_invoices hi
+        SET status = 'EXPIRED'
+        FROM bids b
+        WHERE hi.bid_id = b.id
+          AND b.auction_id = $1
+          AND hi.status = 'OPEN'
+          AND hi.payment_deadline_at <= now()
+        RETURNING hi.bid_id
+      )
+      UPDATE bids
+      SET status = 'EXPIRED', resolved_at = now()
+      WHERE id IN (SELECT bid_id FROM expired_inv WHERE bid_id IS NOT NULL)
+        AND status = 'PENDING_PAYMENT'
+    `, [id]);
     const auction = await pool.query<Row>('SELECT * FROM auctions WHERE id = $1', [id]);
     if (!auction.rowCount) throw new ApiError(404, 'Auction not found');
     const [bids, topBids, history] = await Promise.all([
@@ -398,7 +415,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         VALUES ($1,$2,$3,$4) RETURNING *`, [id, bidderId, amount.toString(), body.idempotencyKey]);
       const now = new Date();
       const invoice = await insertInvoice(client, { bidId: String(created.rows[0].id) }, amount,
-        new Date(now.getTime() + 3 * 60_000),
+        new Date(now.getTime() + 90_000),
         new Date(new Date(String(auction.end_at)).getTime() + 60 * 60_000), holdAdapter);
       return { bid: bidJson(created.rows[0]), invoice };
     });
