@@ -329,7 +329,7 @@ export function FundsClient() {
           ) : null}
 
           <div className="funds-action-grid">
-            <div className="dashboard-table-card">
+            <div className="dashboard-table-card funds-action-card">
               <div className="panel-head-row">
                 <div>
                   <h2>Deposit L1 to Fiber L2</h2>
@@ -372,7 +372,7 @@ export function FundsClient() {
               </button>
             </div>
 
-            <div className="dashboard-table-card">
+            <div className="dashboard-table-card funds-action-card">
               <div className="panel-head-row">
                 <div>
                   <h2>Withdraw L2 to Layer 1</h2>

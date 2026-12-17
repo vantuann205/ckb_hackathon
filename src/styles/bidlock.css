@@ -500,6 +500,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 14px;
 }
 
 .calc-presets button {
@@ -3150,6 +3151,24 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   margin-bottom: 24px;
+}
+
+.funds-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.funds-action-card .panel-head-row {
+  margin-bottom: 0;
+}
+
+.funds-action-card .calc-presets {
+  margin-top: 0;
+}
+
+.funds-action-card .wallet-connect-cta {
+  margin-top: auto;
 }
 
 @media (max-width: 900px) {
