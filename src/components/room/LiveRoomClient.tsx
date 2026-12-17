@@ -170,7 +170,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       const highest = shannonsToCkb(result.auction.highestAmountShannons);
       const reserve = shannonsToCkb(result.auction.reserveAmountShannons);
       const increment = shannonsToCkb(result.auction.minIncrementShannons);
-      const minimum = highest ? Math.max(reserve, highest + increment) : reserve;
+      const minimum = (highest > 0 ? highest : reserve) + increment;
       const prevMin = lastMinRef.current;
       lastMinRef.current = minimum;
       const isEditingBid =
@@ -274,9 +274,9 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       const h = shannonsToCkb(detail.auction.highestAmountShannons);
       const r = shannonsToCkb(detail.auction.reserveAmountShannons);
       const inc = shannonsToCkb(detail.auction.minIncrementShannons);
-      const min = h ? Math.max(r, h + inc) : r;
+      const min = (h > 0 ? h : r) + inc;
       if (!Number.isFinite(bidCkb) || bidCkb < min) {
-        const msg = `Bid must be at least ${formatCkb(min)}${h ? ` (current ${formatCkb(h)} + min step ${formatCkb(inc)})` : ' (reserve price)'}.`;
+        const msg = `Bid must be at least ${formatCkb(min)} (${formatCkb(h > 0 ? h : r)} ${h > 0 ? 'current' : 'reserve'} + ${formatCkb(inc)} step).`;
         setError(msg);
         toast.warning('Bid Below Minimum', msg);
         return;
@@ -400,7 +400,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     const h = shannonsToCkb(auction.highestAmountShannons);
     const r = shannonsToCkb(auction.reserveAmountShannons);
     const inc = shannonsToCkb(auction.minIncrementShannons);
-    const min = h ? Math.max(r, h + inc) : r;
+    const min = (h > 0 ? h : r) + inc;
     if (availableL2Ckb >= min) return;
     const promptKey = `${auctionId}:${connectedAddress}`;
     if (dismissedAutoPromptRef.current === promptKey) return;
@@ -431,7 +431,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const reserve = shannonsToCkb(room.reserveAmountShannons);
   const increment = shannonsToCkb(room.minIncrementShannons);
   const bondCkb = shannonsToCkb(room.sellerBondAmountShannons);
-  const minimum = highest ? Math.max(reserve, highest + increment) : reserve;
+  const minimum = (highest > 0 ? highest : reserve) + increment;
   const secondsLeft = Math.max(0, Math.floor((new Date(room.endAt).getTime() - now) / 1000));
   const isSeller = Boolean(currentUserId && room.sellerId === currentUserId);
   const canBid = room.status === 'ACTIVE' && secondsLeft > 0;
@@ -573,7 +573,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 <label htmlFor="live-bid-input" translate="no">
                   {highest > 0
                     ? `Your bid — minimum ${formatCkb(minimum)} (${formatCkb(highest)} current + ${formatCkb(increment)} step)`
-                    : `Your opening bid — minimum ${formatCkb(minimum)} (reserve floor)`}
+                    : `Your opening bid — minimum ${formatCkb(minimum)} (${formatCkb(reserve)} reserve + ${formatCkb(increment)} step)`}
                 </label>
                 <div className="bid-input-wrap">
                   <input

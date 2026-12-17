@@ -405,7 +405,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       const highest = BigInt(String(auction.highest_amount_shannons));
       const reserve = BigInt(String(auction.reserve_amount_shannons));
       const increment = BigInt(String(auction.min_increment_shannons));
-      const minimum = highest ? (highest + increment > reserve ? highest + increment : reserve) : reserve;
+      const minimum = (highest > 0n ? highest : reserve) + increment;
       if (amount < minimum) {
         const minCkb = Number(minimum) / 1e8;
         throw new ApiError(409, `Minimum bid is ${minCkb} CKB (${minimum} shannons)`);

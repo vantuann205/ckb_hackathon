@@ -528,8 +528,9 @@ export function CreateRoomWizard() {
                   </div>
 
                   <div className="wizard-rule-callout" translate="no">
-                    <strong>Bidding Step Rule:</strong> If a bidder bids {formatCkb(reserveCkb)}, the next bidder must bid at least{' '}
-                    <strong>{formatCkb(reserveCkb + Math.max(1, minIncrementCkb))}</strong> (+{formatCkb(Math.max(1, minIncrementCkb))} min step).
+                    <strong>Bidding Step Rule:</strong> Opening bid starts at{' '}
+                    <strong>{formatCkb(reserveCkb + Math.max(1, minIncrementCkb))}</strong> ({formatCkb(reserveCkb)} reserve +{' '}
+                    {formatCkb(Math.max(1, minIncrementCkb))} min step); each next bid adds at least +{formatCkb(Math.max(1, minIncrementCkb))}.
                   </div>
 
                   <div className="wizard-field-block">
