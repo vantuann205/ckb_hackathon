@@ -373,19 +373,26 @@ async function autoReleaseExpiredEscrows(pool: pg.Pool, events: RoomEvents) {
 export function startWorkers(pool: pg.Pool, events: RoomEvents,
   holdAdapter: IHoldInvoiceAdapter, settlementAdapter: ISettlementAdapter) {
   let running: Promise<void> | null = null;
+  let retrigger = false;
   const tick = () => {
-    if (running) return running;
+    if (running) {
+      retrigger = true;
+      return running;
+    }
     running = (async () => {
-      try {
-        await expireOpenInvoices(pool, events);
-        await disputeExpiredHolds(pool, events);
-        await closeExpiredAuctions(pool, events);
-        await autoReleaseExpiredEscrows(pool, events);
-        await runJobs(pool, events, holdAdapter, settlementAdapter);
-        await publishCountdowns(pool, events);
-      } catch (error) {
-        console.error('Worker tick failed', error);
-      }
+      do {
+        retrigger = false;
+        try {
+          await expireOpenInvoices(pool, events);
+          await disputeExpiredHolds(pool, events);
+          await closeExpiredAuctions(pool, events);
+          await autoReleaseExpiredEscrows(pool, events);
+          await runJobs(pool, events, holdAdapter, settlementAdapter);
+          await publishCountdowns(pool, events);
+        } catch (error) {
+          console.error('Worker tick failed', error);
+        }
+      } while (retrigger);
     })().finally(() => { running = null; });
     return running;
   };

@@ -1013,7 +1013,8 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
             VALUES ($1, 'LATE_ACCEPTANCE_CANCEL_PENDING', $2)`, [auctionId,
             JSON.stringify({ invoiceId: invoice.id })]);
           return { auctionId, status: 'CANCEL_PENDING', changed: true,
-            event: invoice.bid_id ? 'BID_CANCEL_PENDING' : 'BOND_CANCEL_PENDING' };
+            event: invoice.bid_id ? 'BID_CANCEL_PENDING' : 'BOND_CANCEL_PENDING',
+            refundPaymentHash: String(invoice.payment_hash) };
         }
         if (invoice.status === 'CANCELLED' && !actorId) {
           await client.query("UPDATE auctions SET status = 'DISPUTED' WHERE id = $1 AND status NOT IN ('SETTLED','CANCELLED')", [auctionId]);
@@ -1029,7 +1030,8 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
             await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
               VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
               [auctionId, invoice.id, `cancel-bond:${auctionId}`]);
-            return { auctionId, status: 'CANCEL_PENDING', changed: true, event: 'BOND_CANCEL_PENDING' };
+            return { auctionId, status: 'CANCEL_PENDING', changed: true, event: 'BOND_CANCEL_PENDING',
+              refundPaymentHash: String(invoice.payment_hash) };
           }
           await client.query("UPDATE auctions SET status = 'ACTIVE' WHERE id = $1", [auctionId]);
           await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id)
@@ -1044,12 +1046,14 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         const increment = BigInt(String(auction.min_increment_shannons));
         const minimum = highest ? (highest + increment > reserve ? highest + increment : reserve) : reserve;
         if (auction.status === 'ACTIVE' && new Date(String(auction.end_at)) > new Date() && amount >= minimum) {
+          let refundPaymentHash: string | undefined;
           if (auction.highest_bid_id) {
             await client.query("UPDATE bids SET status = 'CANCEL_PENDING', resolved_at = now() WHERE id = $1", [auction.highest_bid_id]);
-            const oldInvoice = await client.query<Row>('SELECT id FROM hold_invoices WHERE bid_id = $1', [auction.highest_bid_id]);
+            const oldInvoice = await client.query<Row>('SELECT id, payment_hash FROM hold_invoices WHERE bid_id = $1', [auction.highest_bid_id]);
             await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
               VALUES ($1, 'CANCEL_OUTBID', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
               [auctionId, oldInvoice.rows[0].id, `cancel-outbid:${auction.highest_bid_id}`]);
+            refundPaymentHash = String(oldInvoice.rows[0].payment_hash);
           }
           await client.query("UPDATE bids SET status = 'LOCKED_HIGHEST', locked_at = now() WHERE id = $1", [bidId]);
           await client.query('UPDATE auctions SET highest_bid_id = $1, highest_amount_shannons = $2 WHERE id = $3',
@@ -1057,7 +1061,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id, payload)
             VALUES ($1, 'BID_LOCKED', $2, $3)`, [auctionId, eventActorId, JSON.stringify({ bidId, amountShannons: amount.toString() })]);
           return { auctionId, status: 'LOCKED_HIGHEST', changed: true, event: 'NEW_HIGHEST_BID',
-            payload: { bidId, amountShannons: amount.toString() } };
+            payload: { bidId, amountShannons: amount.toString() }, refundPaymentHash };
         }
         await client.query("UPDATE bids SET status = 'CANCEL_PENDING', resolved_at = now() WHERE id = $1", [bidId]);
         await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
@@ -1065,9 +1069,18 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           [auctionId, invoice.id, `cancel-outbid:${bidId}`]);
         await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id, payload)
           VALUES ($1, 'LATE_BID_CANCEL_PENDING', $2, $3)`, [auctionId, eventActorId, JSON.stringify({ bidId })]);
-        return { auctionId, status: 'CANCEL_PENDING', changed: true, event: 'BID_CANCEL_PENDING', payload: { bidId } };
+        return { auctionId, status: 'CANCEL_PENDING', changed: true, event: 'BID_CANCEL_PENDING',
+          payload: { bidId }, refundPaymentHash: String(invoice.payment_hash) };
       });
+      if ('refundPaymentHash' in result && result.refundPaymentHash) {
+        try {
+          await holdAdapter.cancelHoldInvoice(String(result.refundPaymentHash));
+        } catch (error) {
+          app.log.warn({ err: error, paymentHash: result.refundPaymentHash }, 'Immediate Fiber cancel failed; worker will retry');
+        }
+      }
       if (result.changed && result.event) events.publish(auctionId, result.event, result.payload);
+      if (result.changed) await runWorkers?.();
       return result;
   };
 

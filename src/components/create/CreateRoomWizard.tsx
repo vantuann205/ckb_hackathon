@@ -413,7 +413,7 @@ export function CreateRoomWizard() {
     setBusy(true);
     setError(null);
     try {
-      await payHoldInvoice(bondInvoice.paymentRequest, bondInvoice.paymentHash, apiToken);
+      await payHoldInvoice(bondInvoice.paymentRequest, bondInvoice.paymentHash, apiToken, sellerBondCkb);
       setLaunched(true);
       toast.success('Auction Room Live!', `${formatCkb(sellerBondCkb)} Seller Bond locked via Fiber WASM.`);
     } catch (cause) {

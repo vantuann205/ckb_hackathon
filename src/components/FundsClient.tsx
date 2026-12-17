@@ -153,7 +153,7 @@ export function FundsClient() {
       setWithdrawInput('');
       const leftoverNote =
         res.leftoverCkb >= 1
-          ? ` ${formatCkb(res.leftoverCkb)} stayed in Fiber (holds, bonds, or channel reserve).`
+          ? ` ${formatCkb(res.leftoverCkb)} stayed locked (active bid/bond). Close Channel after the room ends to return it.`
           : '';
       toast.success(
         'Withdrawn to Layer 1',
@@ -236,7 +236,7 @@ export function FundsClient() {
             <div className="kpi-card is-accent">
               <small>L2 Available (Withdrawable)</small>
               <strong>{formatCkb(availableL2Ckb)}</strong>
-              <span>Free to bid or withdraw to L1</span>
+              <span>Holds excluded. Opening reserve is already in the channel (once), not subtracted per bid.</span>
             </div>
             <div className="kpi-card">
               <small>Locked in Bids (Bidder)</small>
@@ -317,7 +317,9 @@ export function FundsClient() {
               <div className="panel-head-row">
                 <div>
                   <h2>Deposit L1 to Fiber L2</h2>
-                  <small className="funds-sub-hint">1x L1 signature (~100 CKB channel reserve)</small>
+                  <small className="funds-sub-hint">
+                    One-time channel open: ~100 CKB stays in the channel until Close. Bids do not take another 100.
+                  </small>
                 </div>
               </div>
               <div className="bid-input-wrap">
@@ -361,7 +363,7 @@ export function FundsClient() {
                 <div>
                   <h2>Withdraw L2 to Layer 1</h2>
                   <small className="funds-sub-hint">
-                    Max withdrawable: {formatCkb(maxWithdrawableCkb)} (holds/bonds excluded; multi-channel splits automatically)
+                    Max withdrawable: {formatCkb(maxWithdrawableCkb)} — Max pays this exact amount (holds/bonds excluded)
                   </small>
                 </div>
               </div>
@@ -395,7 +397,7 @@ export function FundsClient() {
               <p className="funds-empty-note">
                 {maxWithdrawableCkb < 100
                   ? `Only ${formatCkb(maxWithdrawableCkb)} is free on Fiber. CKB L1 needs 100 CKB per cell, so instant withdraw is disabled. The ${formatCkb(lockedInBondsCkb + lockedInBidsCkb)} lock stays until the room ends — then Close Channel to return leftover + bond + reserve to L1.`
-                  : 'Pays Fiber L2 to your L1 wallet. Holds and bonds stay locked. Minimum 100 CKB.'}
+                  : 'Pays the amount shown to your L1 wallet. If a bid just unlocked, Fiber waits/retries that same amount — it does not keep 100 CKB.'
               </p>
               <button
                 type="button"

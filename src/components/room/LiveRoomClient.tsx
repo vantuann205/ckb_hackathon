@@ -67,7 +67,7 @@ const EVENT_LABELS: Record<string, string> = {
   AUCTION_CREATED: 'Room draft created',
   BOND_LOCKED: 'Seller bond locked via Fiber Hold Invoice',
   BID_LOCKED: 'Bid locked via Fiber Hold Invoice',
-  OUTBID_REFUNDED: 'Previous highest bidder refunded (<1s)',
+  OUTBID_REFUNDED: 'Previous hold cancelled — bidder can reuse the same L2 deposit',
   AUCTION_SETTLING: 'Timer ended — settling room',
   BOND_RELEASED: 'Seller bond released',
   WINNER_INVOICE_SETTLED: 'Winning Fiber Hold Invoice settled',
@@ -313,7 +313,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       setInvoice(result.invoice);
       setCopiedInvoice(false);
       try {
-        await payHoldInvoice(result.invoice.paymentRequest, result.invoice.paymentHash, apiToken);
+        await payHoldInvoice(result.invoice.paymentRequest, result.invoice.paymentHash, apiToken, bidCkb);
         setInvoice(null);
         toast.success('Bid Locked on Fiber L2', `${formatCkb(bidCkb)} Hold Invoice locked with 0 L1 gas.`);
         await load();
@@ -418,7 +418,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await payHoldInvoice(invoice.paymentRequest, invoice.paymentHash, apiToken);
+      await payHoldInvoice(invoice.paymentRequest, invoice.paymentHash, apiToken, bidCkb);
       setInvoice(null);
       toast.success('Bid Locked on Fiber L2', `${formatCkb(bidCkb)} Hold Invoice locked with 0 L1 gas.`);
       await load();
@@ -514,6 +514,9 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     ? explorerTxUrl(room.settlementTxHash, networkInfo.explorerBaseUrl)
     : null;
   const requiredBidOrPendingCkb = Math.max(minimum, bidCkb || 0);
+  const ownRefundingBid = currentUserId
+    ? detail.bids.find((bid) => bid.bidderId === currentUserId && (bid.status === 'CANCEL_PENDING' || bid.status === 'CANCEL_FAILED'))
+    : undefined;
   const hasBidLiquidity = readyChannels.length > 0 && availableL2Ckb >= requiredBidOrPendingCkb;
 
   const networkLabel = networkInfo.network === 'mainnet' ? 'CKB Mainnet' : 'CKB Pudge Testnet';
@@ -737,7 +740,10 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 {connectedAddress && apiToken && (
                   <div className="l2-balance-bar" translate="no">
                     <div>
-                      <small>Your Spendable Fiber L2</small>
+                      <small>
+                        Your Spendable Fiber L2
+                        {ownRefundingBid ? ' · unlocking previous hold (same deposit)' : ''}
+                      </small>
                       <strong>{formatCkb(availableL2Ckb)}</strong>
                     </div>
                     {hasBidLiquidity ? (
@@ -776,7 +782,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     onClick={placeBid}
                     translate="no"
                   >
-                    {busy || busyAction ? 'Locking & Paying via Fiber...' : 'Lock Bid & Pay via Fiber'}
+                    {busy || busyAction
+                      ? busyAction ?? 'Locking & Paying via Fiber...'
+                      : ownRefundingBid
+                        ? 'Unlocking previous hold — bid again'
+                        : 'Lock Bid & Pay via Fiber'}
                   </button>
                   {!connectedAddress && (
                     <button type="button" className="button button-ghost" onClick={openWalletModal}>
