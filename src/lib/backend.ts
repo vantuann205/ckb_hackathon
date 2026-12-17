@@ -29,6 +29,9 @@ export type ApiInvoice = {
 };
 
 export async function api<T>(path: string, options: { method?: string; token?: string | null; body?: unknown } = {}): Promise<T> {
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(15_000)
+    : undefined;
   const response = await fetch(`${BACKEND_URL}${path}`, {
     method: options.method ?? 'GET',
     headers: {
@@ -37,6 +40,7 @@ export async function api<T>(path: string, options: { method?: string; token?: s
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     cache: 'no-store',
+    signal,
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error ?? `API request failed (${response.status})`);
@@ -59,16 +63,26 @@ export function wsUrl(auctionId: string): string {
   return `${origin.replace(/^http/, 'ws')}/ws/auctions/${auctionId}`;
 }
 
-export function readJwtSubject(token: string | null): string | null {
+function decodeJwtPayload(token: string | null): { sub?: unknown; exp?: unknown } | null {
   if (!token) return null;
   const parts = token.split('.');
   if (parts.length < 2) return null;
   try {
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    const payload = JSON.parse(atob(padded)) as { sub?: unknown };
-    return typeof payload.sub === 'string' ? payload.sub : null;
+    return JSON.parse(atob(padded)) as { sub?: unknown; exp?: unknown };
   } catch {
     return null;
   }
+}
+
+export function readJwtSubject(token: string | null): string | null {
+  const payload = decodeJwtPayload(token);
+  return payload && typeof payload.sub === 'string' ? payload.sub : null;
+}
+
+export function isJwtExpired(token: string | null): boolean {
+  const payload = decodeJwtPayload(token);
+  if (!payload || typeof payload.exp !== 'number') return true;
+  return payload.exp * 1000 <= Date.now() + 10_000;
 }
