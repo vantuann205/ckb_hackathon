@@ -21,6 +21,7 @@ export const DIGITAL_CATEGORIES = [
 export const ROOM_CATEGORIES = [
   ...REAL_WORLD_CATEGORIES,
   ...DIGITAL_CATEGORIES,
+  'Other',
 ] as const;
 
 export type RoomCategory = (typeof ROOM_CATEGORIES)[number];

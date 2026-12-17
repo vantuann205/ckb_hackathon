@@ -256,6 +256,9 @@ export function CreateRoomWizard() {
                           </option>
                         ))}
                       </optgroup>
+                      <optgroup label="General">
+                        <option value="Other">Other</option>
+                      </optgroup>
                     </select>
                   </label>
                   <label>
