@@ -3096,3 +3096,160 @@
   background: var(--teal);
   animation: pulse 1.6s ease infinite;
 }
+
+/* ==========================================================================
+   Compact Wallet Modal & Funds Treasury Page (/funds)
+   ========================================================================== */
+
+.wallet-compact-balances {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wallet-compact-balances > div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper-light);
+  border: 1px solid var(--line);
+}
+
+.wallet-compact-balances > div.is-l2-highlight {
+  border-color: color-mix(in srgb, var(--teal) 38%, transparent);
+  background: color-mix(in srgb, var(--teal) 8%, var(--paper-light));
+}
+
+.wallet-compact-balances small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.wallet-compact-balances strong {
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 540px) {
+  .wallet-compact-balances {
+    grid-template-columns: 1fr;
+  }
+}
+
+.funds-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.funds-locks-grid,
+.funds-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 900px) {
+  .funds-locks-grid,
+  .funds-action-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.funds-sub-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.funds-empty-note {
+  margin-top: 10px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.funds-lock-list {
+  display: grid;
+  gap: 10px;
+}
+
+.funds-lock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.funds-lock-row strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.funds-lock-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.funds-lock-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.funds-max-btn {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--teal) 35%, transparent);
+  background: color-mix(in srgb, var(--teal) 14%, transparent);
+  color: var(--teal);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.funds-max-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.funds-delta-stack {
+  display: grid;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.funds-delta-stack .delta-pos {
+  color: var(--teal);
+}
+
+.funds-delta-stack .delta-neg {
+  color: var(--orange);
+}
+
+.funds-history-modal {
+  max-width: min(920px, 94vw);
+  width: 100%;
+}
+
+.funds-modal-table-wrap {
+  margin-top: 14px;
+  max-height: 60vh;
+  overflow: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}

@@ -34,6 +34,7 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
         { label: 'Rooms', href: '/rooms' },
         { label: 'Create Room', href: '/create' },
         { label: 'Host Studio', href: '/dashboard' },
+        { label: 'Funds', href: '/funds' },
         { label: 'Overview', href: '/' },
       ];
 
@@ -97,7 +98,7 @@ export function Header({ connectedAddress, signingIn, hasAuthError, onOpenWallet
   const isRouteActive = (href: string) =>
     href === '/rooms'
       ? pathname.startsWith('/rooms')
-      : href === '/create' || href === '/dashboard'
+      : href === '/create' || href === '/dashboard' || href === '/funds'
         ? pathname === href
         : false;
 
