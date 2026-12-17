@@ -152,6 +152,11 @@ function toCamelCaseTx(value: unknown): unknown {
   return out;
 }
 
+const cachedCellDepsByLock = new Map<
+  string,
+  Array<{ out_point: { tx_hash: Hex0x; index: Hex0x }; dep_type: string }>
+>();
+
 async function resolveFundingLockCellDeps(
   signer: CccWalletSignerLike,
   walletScript: Script,
@@ -159,6 +164,12 @@ async function resolveFundingLockCellDeps(
   if (typeof signer.client?.getKnownScript !== 'function') {
     return undefined;
   }
+  const targetCodeHash = walletScript.code_hash.toLowerCase();
+  const targetHashType = walletScript.hash_type;
+  const cacheKey = `${targetCodeHash}:${targetHashType}`;
+  const cached = cachedCellDepsByLock.get(cacheKey);
+  if (cached) return cached;
+
   const candidates = [
     ccc.KnownScript.OmniLock,
     ccc.KnownScript.Secp256k1Blake160,
@@ -166,25 +177,25 @@ async function resolveFundingLockCellDeps(
     ccc.KnownScript.PWLock,
     ccc.KnownScript.NostrLock,
   ];
-  const targetCodeHash = walletScript.code_hash.toLowerCase();
-  const targetHashType = walletScript.hash_type;
 
-  for (const known of candidates) {
-    try {
-      const info = await signer.client.getKnownScript(known);
-      if (info.codeHash.toLowerCase() !== targetCodeHash || info.hashType !== targetHashType) {
-        continue;
-      }
-      return info.cellDeps.map((entry) => ({
-        out_point: {
-          tx_hash: ensure0x(entry.cellDep.outPoint.txHash),
-          index: `0x${BigInt(entry.cellDep.outPoint.index).toString(16)}` as Hex0x,
-        },
-        dep_type: entry.cellDep.depType === 'depGroup' ? 'dep_group' : 'code',
-      }));
-    } catch {
-      // Try next script definition.
+  const results = await Promise.allSettled(
+    candidates.map((known) => signer.client.getKnownScript!(known)),
+  );
+  for (const res of results) {
+    if (res.status !== 'fulfilled') continue;
+    const info = res.value;
+    if (info.codeHash.toLowerCase() !== targetCodeHash || info.hashType !== targetHashType) {
+      continue;
     }
+    const mapped = info.cellDeps.map((entry) => ({
+      out_point: {
+        tx_hash: ensure0x(entry.cellDep.outPoint.txHash),
+        index: `0x${BigInt(entry.cellDep.outPoint.index).toString(16)}` as Hex0x,
+      },
+      dep_type: entry.cellDep.depType === 'depGroup' ? 'dep_group' : 'code',
+    }));
+    cachedCellDepsByLock.set(cacheKey, mapped);
+    return mapped;
   }
   return undefined;
 }
