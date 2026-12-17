@@ -29,13 +29,27 @@ const HOST_PRESETS = [
   { label: 'Nervos Vietnam Community', value: 'Nervos Vietnam Community' },
 ] as const;
 
+const MAX_DURATION_SECONDS = 86400; // 24 hours max
+
 const DURATION_OPTIONS = [
-  { seconds: 90, title: '90 Seconds', hint: 'Quick Test' },
-  { seconds: 300, title: '5 Minutes', hint: 'Live Demo' },
-  { seconds: 21600, title: '6 Hours', hint: 'Flash Drop' },
-  { seconds: 86400, title: '24 Hours', hint: 'Standard' },
-  { seconds: 259200, title: '72 Hours', hint: 'Featured Lot' },
+  { seconds: 90, title: '90s', hint: 'Quick Test' },
+  { seconds: 300, title: '5m', hint: 'Live Demo' },
+  { seconds: 1800, title: '30m', hint: 'Sprint' },
+  { seconds: 3600, title: '1h', hint: 'Short' },
+  { seconds: 21600, title: '6h', hint: 'Flash Drop' },
+  { seconds: 43200, title: '12h', hint: 'Half Day' },
+  { seconds: 86400, title: '24h', hint: 'Max' },
 ] as const;
+
+function formatDurationLabel(totalSeconds: number): string {
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 3600 && totalSeconds % 60 !== 0) return `${totalSeconds}s`;
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs} ${hrs === 1 ? 'Hour' : 'Hours'}`;
+  return `${mins} ${mins === 1 ? 'Minute' : 'Minutes'}`;
+}
 
 export function CreateRoomWizard() {
   const { connectedAddress, apiToken, authError, openWalletModal } = useWallet();
@@ -59,6 +73,8 @@ export function CreateRoomWizard() {
   const [reserveInput, setReserveInput] = useState('1000');
   const [minIncrementInput, setMinIncrementInput] = useState('100');
   const [durationSeconds, setDurationSeconds] = useState(300);
+  const [hoursInput, setHoursInput] = useState('0');
+  const [minutesInput, setMinutesInput] = useState('5');
   const [communityHost, setCommunityHost] = useState('CKB Collectors Guild (Discord)');
   const [featuredBoost, setFeaturedBoost] = useState(true);
   const [launched, setLaunched] = useState(false);
@@ -71,6 +87,30 @@ export function CreateRoomWizard() {
   const reserveCkb = parseNumericInput(reserveInput, 0);
   const minIncrementCkb = parseNumericInput(minIncrementInput, 0);
   const bondDepositCkb = parseNumericInput(bondDepositInput, 0);
+
+  const applyDurationSeconds = (rawSeconds: number) => {
+    const clamped = Math.max(60, Math.min(MAX_DURATION_SECONDS, Math.round(rawSeconds)));
+    setDurationSeconds(clamped);
+    setHoursInput(String(Math.floor(clamped / 3600)));
+    setMinutesInput(String(Math.floor((clamped % 3600) / 60)));
+  };
+
+  const applyCustomHoursMinutes = (nextHStr: string, nextMStr: string) => {
+    const hSanitized = sanitizeNumericInput(nextHStr);
+    const mSanitized = sanitizeNumericInput(nextMStr);
+    let h = parseNumericInput(hSanitized, 0);
+    let m = parseNumericInput(mSanitized, 0);
+    if (h >= 24) {
+      h = 24;
+      m = 0;
+    } else if (m > 59) {
+      m = 59;
+    }
+    setHoursInput(hSanitized === '' && h === 0 ? '' : String(h));
+    setMinutesInput(mSanitized === '' && m === 0 ? '' : String(m));
+    const total = Math.max(60, Math.min(MAX_DURATION_SECONDS, h * 3600 + m * 60));
+    setDurationSeconds(total);
+  };
 
   const sellerBondCkb = Math.max(300, Math.round(reserveCkb * 0.05));
   const estSplit = calculateFeeSplit(ckbToUsd(reserveCkb));
@@ -406,7 +446,7 @@ export function CreateRoomWizard() {
                   <div className="wizard-field-block">
                     <div className="wizard-field-label">
                       <span>Auction Duration</span>
-                      <small>Pick room lifetime</small>
+                      <small>Presets or custom (1 min – 24h max)</small>
                     </div>
                     <div className="wizard-duration-grid" role="group" aria-label="Auction duration presets">
                       {DURATION_OPTIONS.map((opt) => (
@@ -414,12 +454,54 @@ export function CreateRoomWizard() {
                           key={opt.seconds}
                           type="button"
                           className={`wizard-duration-card${durationSeconds === opt.seconds ? ' is-selected' : ''}`}
-                          onClick={() => setDurationSeconds(opt.seconds)}
+                          onClick={() => applyDurationSeconds(opt.seconds)}
                         >
                           <strong>{opt.title}</strong>
                           <small>{opt.hint}</small>
                         </button>
                       ))}
+                    </div>
+                    <div className="wizard-duration-custom">
+                      <div className="wizard-duration-slider-row">
+                        <input
+                          type="range"
+                          min={1}
+                          max={1440}
+                          step={1}
+                          value={Math.max(1, Math.min(1440, Math.round(durationSeconds / 60)))}
+                          onChange={(e) => applyDurationSeconds(Number(e.target.value) * 60)}
+                          aria-label="Custom auction duration slider in minutes"
+                        />
+                        <span className="wizard-duration-badge" translate="no">
+                          {formatDurationLabel(durationSeconds)}
+                        </span>
+                      </div>
+                      <div className="wizard-duration-inputs">
+                        <div className="wizard-duration-input-box">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            placeholder="0"
+                            value={hoursInput}
+                            onChange={(e) => applyCustomHoursMinutes(e.target.value, minutesInput)}
+                            aria-label="Custom duration hours (0 to 24)"
+                          />
+                          <span>hours (max 24)</span>
+                        </div>
+                        <div className="wizard-duration-input-box">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            placeholder="0"
+                            value={minutesInput}
+                            onChange={(e) => applyCustomHoursMinutes(hoursInput, e.target.value)}
+                            aria-label="Custom duration minutes (0 to 59)"
+                          />
+                          <span>minutes</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -659,8 +741,8 @@ export function CreateRoomWizard() {
             </div>
             <div>
               <small>Duration</small>
-              <strong>{DURATION_OPTIONS.find((d) => d.seconds === durationSeconds)?.title ?? `${durationSeconds}s`}</strong>
-              <span>{DURATION_OPTIONS.find((d) => d.seconds === durationSeconds)?.hint ?? 'Custom'}</span>
+              <strong>{formatDurationLabel(durationSeconds)}</strong>
+              <span>{DURATION_OPTIONS.find((d) => d.seconds === durationSeconds)?.hint ?? 'Custom (max 24h)'}</span>
             </div>
           </div>
 

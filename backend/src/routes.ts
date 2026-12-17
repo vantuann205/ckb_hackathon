@@ -299,7 +299,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       imageUrl: z.string().url().optional(), assetReference: z.string().max(300).optional(),
       category: z.string().max(100).optional(), communityHost: z.string().max(200).optional(),
       featuredPinned: z.boolean().default(false), reserveAmountShannons: amountSchema,
-      minIncrementShannons: amountSchema, durationSeconds: z.number().int().min(60).max(604800) }).parse(request.body);
+      minIncrementShannons: amountSchema, durationSeconds: z.number().int().min(60).max(86400) }).parse(request.body);
     const reserve = parseAmount(body.reserveAmountShannons);
     const increment = parseAmount(body.minIncrementShannons);
     const bond = reserve / 20n > 30000000000n ? reserve / 20n : 30000000000n;
