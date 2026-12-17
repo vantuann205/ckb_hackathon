@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '@/lib/backend';
+import { api, isJwtExpired } from '@/lib/backend';
 import { ccc } from '@ckb-ccc/connector-react';
 import { DEFAULT_NETWORK } from '@/lib/network';
 import { shortenHash } from '@/utils/format';
@@ -92,7 +92,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       const raw = sessionStorage.getItem(SESSION_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw) as { address?: string; provider?: string; token?: string };
-      if (!saved.address || !saved.token) return;
+      if (!saved.address || !saved.token || isJwtExpired(saved.token)) {
+        sessionStorage.removeItem(SESSION_KEY);
+        return;
+      }
       setConnectedAddress(saved.address);
       setConnectedProvider(saved.provider ?? 'CKB wallet');
       setApiToken(saved.token);
