@@ -1319,12 +1319,33 @@
 
 .wizard-fields {
   display: grid;
-  gap: 16px;
+  gap: 18px;
+}
+
+.wizard-field-block {
+  display: grid;
+  gap: 8px;
+}
+
+.wizard-field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.wizard-field-label small {
+  font-weight: 500;
+  font-size: 0.76rem;
+  opacity: 0.85;
 }
 
 .wizard-fields label {
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 
 .wizard-fields label span {
@@ -1336,12 +1357,128 @@
 .wizard-fields input[type='text'],
 .wizard-fields input[type='number'],
 .wizard-fields input[inputmode='numeric'],
-.wizard-fields select {
-  padding: 12px 14px;
+.wizard-fields select,
+.wizard-fields textarea {
+  width: 100%;
+  padding: 13px 15px;
   border-radius: 12px;
   border: 1px solid var(--line-strong);
   background: var(--paper);
+  color: var(--ink);
   font-size: 0.94rem;
+  font-family: inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.wizard-fields textarea {
+  min-height: 82px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.wizard-fields input[type='text']:focus,
+.wizard-fields input[type='number']:focus,
+.wizard-fields input[inputmode='numeric']:focus,
+.wizard-fields select:focus,
+.wizard-fields textarea:focus {
+  outline: none;
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.wizard-category-groups {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.wizard-category-section {
+  display: grid;
+  gap: 8px;
+}
+
+.wizard-category-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.wizard-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wizard-cat-chip {
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.wizard-cat-chip:hover {
+  border-color: var(--teal);
+  transform: translateY(-1px);
+}
+
+.wizard-cat-chip.is-selected {
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  border-color: var(--inverse-surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+.wizard-duration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.wizard-duration-card {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.wizard-duration-card strong {
+  font-size: 0.86rem;
+}
+
+.wizard-duration-card small {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.wizard-duration-card:hover {
+  border-color: var(--teal);
+}
+
+.wizard-duration-card.is-selected {
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  border-color: var(--inverse-surface);
+}
+
+.wizard-duration-card.is-selected small {
+  color: var(--inverse-ink);
+  opacity: 0.78;
 }
 
 .wizard-checkbox-row {

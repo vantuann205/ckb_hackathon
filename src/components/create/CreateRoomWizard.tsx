@@ -22,6 +22,21 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
 
+const CONDITION_TAGS = [
+  'Full Box & Papers',
+  'Brand New / Deadstock',
+  'Authenticated',
+  'Insured Shipping',
+] as const;
+
+const DURATION_OPTIONS = [
+  { seconds: 90, title: '90 Seconds', hint: 'Quick Test' },
+  { seconds: 300, title: '5 Minutes', hint: 'Live Demo' },
+  { seconds: 21600, title: '6 Hours', hint: 'Flash Drop' },
+  { seconds: 86400, title: '24 Hours', hint: 'Standard' },
+  { seconds: 259200, title: '72 Hours', hint: 'Featured Lot' },
+] as const;
+
 export function CreateRoomWizard() {
   const { connectedAddress, apiToken, authError, openWalletModal } = useWallet();
   const {
@@ -38,6 +53,9 @@ export function CreateRoomWizard() {
   const [title, setTitle] = useState('Seiko Prospex Diver Automatic — Limited Box');
   const [category, setCategory] = useState<RoomCategory>('Watches & Jewelry');
   const [assetId, setAssetId] = useState('Serial #SPB143-8824 · Full Box & Invoice');
+  const [description, setDescription] = useState(
+    'Full Box & Papers · Authenticated piece ready for insured handoff after CKB L1 settlement.',
+  );
   const [reserveInput, setReserveInput] = useState('1000');
   const [minIncrementInput, setMinIncrementInput] = useState('100');
   const [durationSeconds, setDurationSeconds] = useState(300);
@@ -84,10 +102,11 @@ export function CreateRoomWizard() {
     }
     setBusy(true); setError(null);
     try {
+      const cleanDesc = description.trim() || `${category} auction for ${assetId || title}`;
       const result = await api<{ auction: ApiAuction; invoice: ApiInvoice }>('/api/auctions', {
         method: 'POST', token: apiToken,
-        body: { title, description: `${category} auction for ${assetId}`,
-          category, assetReference: assetId, communityHost, featuredPinned: featuredBoost,
+        body: { title: title.trim(), description: cleanDesc,
+          category, assetReference: assetId.trim() || null, communityHost, featuredPinned: featuredBoost,
           reserveAmountShannons: ckbToShannons(reserveCkb),
           minIncrementShannons: ckbToShannons(minIncrementCkb),
           durationSeconds },
@@ -237,30 +256,53 @@ export function CreateRoomWizard() {
                 <div className="wizard-fields">
                   <label>
                     <span>Auction Title</span>
-                    <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+                    <input
+                      type="text"
+                      placeholder="e.g. Nike Air Jordan 1 Chicago (US 10 · Deadstock)"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
                   </label>
-                  <label>
-                    <span>Asset Category</span>
-                    <select value={category} onChange={(e) => setCategory(e.target.value as RoomCategory)}>
-                      <optgroup label="Real-World & Physical Goods">
-                        {REAL_WORLD_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Digital & CKB Assets">
-                        {DIGITAL_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="General">
-                        <option value="Other">Other</option>
-                      </optgroup>
-                    </select>
-                  </label>
+
+                  <div className="wizard-field-block">
+                    <div className="wizard-field-label">
+                      <span>Asset Category</span>
+                      <small>Selected: {category}</small>
+                    </div>
+                    <div className="wizard-category-groups">
+                      <div className="wizard-category-section">
+                        <span className="wizard-category-section-label">Physical &amp; Real-World Goods</span>
+                        <div className="wizard-chip-grid" role="group" aria-label="Real-world asset categories">
+                          {REAL_WORLD_CATEGORIES.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              className={`wizard-cat-chip${category === c ? ' is-selected' : ''}`}
+                              onClick={() => setCategory(c)}
+                            >
+                              {c}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="wizard-category-section">
+                        <span className="wizard-category-section-label">Digital &amp; Other</span>
+                        <div className="wizard-chip-grid" role="group" aria-label="Digital and other asset categories">
+                          {[...DIGITAL_CATEGORIES, 'Other' as const].map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              className={`wizard-cat-chip${category === c ? ' is-selected' : ''}`}
+                              onClick={() => setCategory(c)}
+                            >
+                              {c}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   <label>
                     <span>
                       {(DIGITAL_CATEGORIES as readonly string[]).includes(category)
@@ -278,59 +320,129 @@ export function CreateRoomWizard() {
                       onChange={(e) => setAssetId(e.target.value)}
                     />
                   </label>
+
+                  <div className="wizard-field-block">
+                    <label>
+                      <span>Condition &amp; Handoff Notes</span>
+                      <textarea
+                        placeholder="Describe condition, included accessories, and shipping/escrow handoff terms..."
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                      />
+                    </label>
+                    <div className="wizard-chip-grid" role="group" aria-label="Quick condition tags">
+                      {CONDITION_TAGS.map((tag) => {
+                        const active = description.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            className={`wizard-cat-chip${active ? ' is-selected' : ''}`}
+                            onClick={() => {
+                              setDescription((prev) =>
+                                prev.includes(tag) ? prev : prev.trim() ? `${tag} · ${prev}` : tag,
+                              );
+                            }}
+                          >
+                            + {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 
               {step === 2 && (
                 <div className="wizard-fields">
-                  <label>
-                    <span>Reserve Price (CKB)</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      placeholder="1000"
-                      value={reserveInput}
-                      onChange={(e) => setReserveInput(sanitizeNumericInput(e.target.value))}
-                    />
-                  </label>
-                  <label>
-                    <span>Minimum Bid Increment (CKB)</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      placeholder="100"
-                      value={minIncrementInput}
-                      onChange={(e) => setMinIncrementInput(sanitizeNumericInput(e.target.value))}
-                    />
-                  </label>
-                  <div className="calc-presets wizard-presets" role="group" aria-label="Minimum bid increment presets" translate="no">
-                    {[10, 50, 100, 250, 500].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        className={minIncrementCkb === preset ? 'is-active' : ''}
-                        onClick={() => setMinIncrementInput(String(preset))}
-                      >
-                        +{preset} CKB
-                      </button>
-                    ))}
+                  <div className="wizard-field-block">
+                    <label htmlFor="wizard-reserve-input">
+                      <span>Reserve Floor Price (Minimum Winning Bid)</span>
+                    </label>
+                    <div className="bid-input-wrap">
+                      <input
+                        id="wizard-reserve-input"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="1000"
+                        value={reserveInput}
+                        onChange={(e) => setReserveInput(sanitizeNumericInput(e.target.value))}
+                      />
+                      <span translate="no">
+                        CKB {reserveCkb > 0 ? `· ≈ ${formatUsd(ckbToUsd(reserveCkb))}` : ''}
+                      </span>
+                    </div>
+                    <div className="calc-presets wizard-presets" role="group" aria-label="Reserve price presets" translate="no">
+                      {[500, 1000, 2500, 5000].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={reserveCkb === preset ? 'is-active' : ''}
+                          onClick={() => setReserveInput(String(preset))}
+                        >
+                          {preset.toLocaleString()} CKB
+                        </button>
+                      ))}
+                    </div>
                   </div>
+
+                  <div className="wizard-field-block">
+                    <label htmlFor="wizard-increment-input">
+                      <span>Minimum Bid Step (Increment)</span>
+                    </label>
+                    <div className="bid-input-wrap">
+                      <input
+                        id="wizard-increment-input"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="100"
+                        value={minIncrementInput}
+                        onChange={(e) => setMinIncrementInput(sanitizeNumericInput(e.target.value))}
+                      />
+                      <span translate="no">
+                        CKB {minIncrementCkb > 0 ? `· ≈ ${formatUsd(ckbToUsd(minIncrementCkb))}` : ''}
+                      </span>
+                    </div>
+                    <div className="calc-presets wizard-presets" role="group" aria-label="Minimum bid increment presets" translate="no">
+                      {[10, 50, 100, 250, 500].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={minIncrementCkb === preset ? 'is-active' : ''}
+                          onClick={() => setMinIncrementInput(String(preset))}
+                        >
+                          +{preset} CKB
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="wizard-rule-callout" translate="no">
                     <strong>Bidding Step Rule:</strong> If a bidder bids {formatCkb(reserveCkb)}, the next bidder must bid at least{' '}
                     <strong>{formatCkb(reserveCkb + Math.max(1, minIncrementCkb))}</strong> (+{formatCkb(Math.max(1, minIncrementCkb))} min step).
                   </div>
-                  <label>
-                    <span>Auction Duration</span>
-                    <select value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value))}>
-                      <option value={90}>90 Seconds (Quick Test)</option>
-                      <option value={300}>5 Minutes (Live Demo)</option>
-                      <option value={21600}>6 Hours (Flash Drop)</option>
-                      <option value={86400}>24 Hours (Standard)</option>
-                      <option value={259200}>72 Hours (Featured Lot)</option>
-                    </select>
-                  </label>
+
+                  <div className="wizard-field-block">
+                    <div className="wizard-field-label">
+                      <span>Auction Duration</span>
+                      <small>Pick room lifetime</small>
+                    </div>
+                    <div className="wizard-duration-grid" role="group" aria-label="Auction duration presets">
+                      {DURATION_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.seconds}
+                          type="button"
+                          className={`wizard-duration-card${durationSeconds === opt.seconds ? ' is-selected' : ''}`}
+                          onClick={() => setDurationSeconds(opt.seconds)}
+                        >
+                          <strong>{opt.title}</strong>
+                          <small>{opt.hint}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -444,7 +556,18 @@ export function CreateRoomWizard() {
                   </button>
                 )}
                 {step < 4 ? (
-                  <button type="button" className="button button-primary" onClick={() => setStep((s) => s + 1)}>
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    onClick={() => {
+                      if (step === 1 && title.trim().length < 3) {
+                        setError('Please enter an auction title (at least 3 characters).');
+                        return;
+                      }
+                      setError(null);
+                      setStep((s) => s + 1);
+                    }}
+                  >
                     Continue <Icon name="arrow-right" size={16} />
                   </button>
                 ) : (
@@ -473,8 +596,15 @@ export function CreateRoomWizard() {
           </div>
           <h3>{title || 'Untitled Auction Room'}</h3>
           <p className="preview-sub">
-            {category} · Proof <code>{assetId}</code>
+            {category}
+            {assetId.trim() ? (
+              <>
+                {' '}
+                · Proof <code>{assetId}</code>
+              </>
+            ) : null}
           </p>
+          {description.trim() && <p className="preview-sub">{description.trim()}</p>}
 
           <div className="preview-kv-list" translate="no">
             <div>
