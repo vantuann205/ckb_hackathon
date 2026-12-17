@@ -277,8 +277,18 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       });
       setInvoice(result.invoice);
       setCopiedInvoice(false);
-      toast.info('Hold Invoice Ready', `Lock ${formatCkb(bidCkb)} via your In-Browser Fiber node (0 gas).`);
-      await load();
+      try {
+        await payHoldInvoice(result.invoice.paymentRequest, result.invoice.paymentHash, apiToken);
+        setInvoice(null);
+        toast.success('Bid Locked on Fiber L2', `${formatCkb(bidCkb)} Hold Invoice locked with 0 L1 gas.`);
+        await load();
+      } catch (payCause) {
+        const payMsg =
+          payCause instanceof Error ? payCause.message : 'Created Hold Invoice, but Fiber L2 payment failed. Retry below.';
+        setError(payMsg);
+        toast.error('Fiber Payment Failed', payMsg);
+        await load();
+      }
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : 'Could not create bid';
       setError(msg);
@@ -609,11 +619,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   <button
                     type="button"
                     className="button button-primary bid-submit-btn"
-                    disabled={busy}
+                    disabled={busy || Boolean(busyAction)}
                     onClick={placeBid}
                     translate="no"
                   >
-                    {busy ? 'Creating Hold Invoice...' : `Lock ${formatCkb(Math.max(minimum, bidCkb || 0))} Bid via Fiber`}
+                    {busy || busyAction ? 'Locking & Paying via Fiber...' : 'Lock Bid & Pay via Fiber'}
                   </button>
                   {!connectedAddress && (
                     <button type="button" className="button button-ghost" onClick={openWalletModal}>
