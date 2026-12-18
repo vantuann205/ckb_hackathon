@@ -125,15 +125,29 @@ export function RoomDirectoryClient() {
           setApiError(error.message);
           setLoading(false);
         });
-    void load();
-    const timer = window.setInterval(() => {
+    let lastRev = '';
+    const tick = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      void load();
-    }, 2000);
+      try {
+        const stamp = await api<{ rev: string }>('/api/auctions/rev');
+        if (!active) return;
+        if (stamp.rev === lastRev && initialLoadedRef.current) return;
+        lastRev = stamp.rev;
+        await load();
+      } catch {
+        if (!active) return;
+        await load();
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => {
+      void tick();
+    }, 3000);
     const onVisible = () => {
       if (!document.hidden) {
         setNow(Date.now());
-        void load();
+        lastRev = '';
+        void tick();
       }
     };
     document.addEventListener('visibilitychange', onVisible);

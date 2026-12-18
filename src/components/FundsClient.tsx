@@ -108,7 +108,7 @@ export function FundsClient() {
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void loadOverview();
-    }, 3500);
+    }, 8000);
     const onVisible = () => {
       if (!document.hidden) {
         void loadOverview();

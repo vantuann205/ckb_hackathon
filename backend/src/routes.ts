@@ -510,6 +510,20 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     return { auctions: result.rows.map(auctionJson), limit: query.limit, offset: query.offset };
   });
 
+  /** Tiny stamp so directory/home can poll without pulling the full auction JSON. */
+  app.get('/api/auctions/rev', async () => {
+    const stamp = await pool.query<Row>(
+      `SELECT COUNT(*)::text AS n,
+              COALESCE(MAX(updated_at), TIMESTAMPTZ '1970-01-01') AS updated_at,
+              COALESCE(SUM(highest_amount_shannons), 0)::text AS vol
+       FROM auctions`,
+    );
+    const row = stamp.rows[0] ?? {};
+    return {
+      rev: `${String(row.n ?? '0')}:${new Date(String(row.updated_at ?? 0)).getTime()}:${String(row.vol ?? '0')}`,
+    };
+  });
+
   app.get('/api/auctions/:id', async (request) => {
     const { id } = idParams.parse(request.params);
     await ensureHandoffsTable();

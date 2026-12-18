@@ -35,11 +35,35 @@ export function FeaturedRoomsSection() {
           setLoading(false);
         });
 
-    void load();
-    const timer = window.setInterval(() => void load(), 10000);
+    let lastRev = '';
+    const tick = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const stamp = await api<{ rev: string }>('/api/auctions/rev');
+        if (!active) return;
+        if (stamp.rev === lastRev && lastRev !== '') return;
+        lastRev = stamp.rev;
+        await load();
+      } catch {
+        if (!active) return;
+        await load();
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => {
+      void tick();
+    }, 8000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        lastRev = '';
+        void tick();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 

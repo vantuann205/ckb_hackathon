@@ -198,10 +198,16 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
 
   useEffect(() => {
     void load();
+    let liveSocket: WebSocket | null = null;
+    let lastHttpLoad = 0;
     const poll = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      const wsOpen = liveSocket?.readyState === WebSocket.OPEN;
+      const minGap = wsOpen ? 8000 : 2000;
+      if (Date.now() - lastHttpLoad < minGap) return;
+      lastHttpLoad = Date.now();
       void load();
-    }, 1500);
+    }, 2000);
     const clock = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       setNow(Date.now());
@@ -209,28 +215,26 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     const onVisible = () => {
       if (!document.hidden) {
         setNow(Date.now());
+        lastHttpLoad = Date.now();
         void load();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
-    let socket: WebSocket | null = null;
     try {
-      const targetWs = wsUrl(auctionId);
-      if (targetWs.includes('localhost') || targetWs.includes('127.0.0.1')) {
-        socket = new WebSocket(targetWs);
-        socket.onmessage = (event) => {
-          try {
-            const update = JSON.parse(event.data) as { type: string };
-            if (update.type === 'TIMER_TICK') {
-              setNow(Date.now());
-              return;
-            }
-          } catch {
-            /* Reload on unrecognized messages. */
+      liveSocket = new WebSocket(wsUrl(auctionId));
+      liveSocket.onmessage = (event) => {
+        try {
+          const update = JSON.parse(event.data) as { type: string };
+          if (update.type === 'TIMER_TICK') {
+            setNow(Date.now());
+            return;
           }
-          void load();
-        };
-      }
+        } catch {
+          /* Reload on unrecognized messages. */
+        }
+        lastHttpLoad = Date.now();
+        void load();
+      };
     } catch {
       /* HTTP polling handles updates cleanly. */
     }
@@ -238,7 +242,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
       window.clearInterval(poll);
       window.clearInterval(clock);
       document.removeEventListener('visibilitychange', onVisible);
-      socket?.close();
+      liveSocket?.close();
     };
   }, [auctionId, load]);
 

@@ -36,7 +36,7 @@ export function SellerDashboardClient() {
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void loadDashboard();
-    }, 5000);
+    }, 8000);
     const onVisible = () => {
       if (!document.hidden) void loadDashboard();
     };

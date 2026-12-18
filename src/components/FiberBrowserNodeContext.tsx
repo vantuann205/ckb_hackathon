@@ -366,7 +366,7 @@ export function FiberBrowserNodeProvider({
     const interval = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void syncStats();
-    }, 3000);
+    }, 8000);
     const onVisible = () => {
       if (!document.hidden) void syncStats();
     };
