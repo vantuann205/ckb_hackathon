@@ -204,9 +204,6 @@ export function FundsClient() {
           <span className="section-kicker">L1 &amp; Fiber L2 Treasury</span>
           <h1>Funds &amp; Liquidity</h1>
         </div>
-        <div className="funds-head-actions">
-          <p>Deposit from Layer 1, withdraw available excess L2 anytime, and track every lock and transfer live.</p>
-        </div>
       </div>
 
       {!connectedAddress && (
