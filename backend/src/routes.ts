@@ -597,7 +597,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     await ensureHandoffsTable();
     const imageSchema = z
       .string()
-      .max(240_000)
+      .max(400_000)
       .refine(
         (v) =>
           /^https?:\/\/\S+$/i.test(v) ||

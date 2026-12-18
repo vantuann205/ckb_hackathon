@@ -39,11 +39,13 @@ export type ApiInvoice = {
 };
 
 export async function api<T>(path: string, options: { method?: string; token?: string | null; body?: unknown } = {}): Promise<T> {
+  const method = options.method ?? 'GET';
+  const timeoutMs = method === 'GET' ? 15_000 : 45_000;
   const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-    ? AbortSignal.timeout(15_000)
+    ? AbortSignal.timeout(timeoutMs)
     : undefined;
   const response = await fetch(`${BACKEND_URL}${path}`, {
-    method: options.method ?? 'GET',
+    method,
     headers: {
       ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),

@@ -50,6 +50,8 @@ type CreateRoomDraft = {
   bondInvoice: ApiInvoice | null;
 };
 
+const MAX_STORED_IMAGE_CHARS = 180_000;
+
 async function compressImageToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -58,25 +60,29 @@ async function compressImageToDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Invalid image file'));
       img.onload = () => {
-        const maxSide = 960;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
         const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           reject(new Error('Canvas unavailable'));
           return;
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-        if (dataUrl.length > 220_000) {
-          resolve(canvas.toDataURL('image/jpeg', 0.6));
-        } else {
-          resolve(dataUrl);
+        let best = '';
+        for (const maxSide of [960, 720, 560, 420]) {
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          for (const quality of [0.72, 0.55, 0.4, 0.32]) {
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            best = dataUrl;
+            if (dataUrl.length <= MAX_STORED_IMAGE_CHARS) {
+              resolve(dataUrl);
+              return;
+            }
+          }
         }
+        if (best) resolve(best);
+        else reject(new Error('Could not compress image small enough for the room card'));
       };
       img.src = String(reader.result);
     };
@@ -350,10 +356,21 @@ export function CreateRoomWizard() {
     setBusy(true); setError(null);
     try {
       const cleanDesc = description.trim() || `${category} auction for ${assetId || title}`;
+      const fittedImages = images.filter((src) => src.length <= 400_000);
+      if (images.length && fittedImages.length !== images.length) {
+        const msg = 'One or more photos were still too large after compress. Remove them and add again.';
+        setError(msg);
+        toast.error('Photos Too Large', msg);
+        setBusy(false);
+        return;
+      }
+      if (images.length === 0) {
+        toast.warning('No Product Photo', 'This room will list without a photo on the directory card.');
+      }
       const result = await api<{ auction: ApiAuction; invoice: ApiInvoice }>('/api/auctions', {
         method: 'POST', token: apiToken,
         body: { title: title.trim(), description: cleanDesc,
-          ...(images.length ? { images, imageUrl: images[0] } : {}),
+          ...(fittedImages.length ? { images: fittedImages, imageUrl: fittedImages[0] } : {}),
           category, assetReference: assetId.trim() || null, communityHost, featuredPinned: featuredBoost,
           sellerTelegram: sellerTelegram.trim(),
           sellerDiscord: sellerDiscord.trim(),
