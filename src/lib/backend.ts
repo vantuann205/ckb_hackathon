@@ -16,6 +16,14 @@ export type ApiAuction = {
   highestAmountShannons: string; feeBps: number;
   status: 'DRAFT' | 'AWAITING_BOND' | 'ACTIVE' | 'SETTLING' | 'SETTLED' | 'CANCELLED' | 'DISPUTED';
   startAt: string; endAt: string; settlementTxHash: string | null; createdAt: string;
+  sellerWalletAddress?: string | null;
+  winnerId?: string | null;
+  sellerContact?: string | null;
+  requireDeliveryConfirm?: boolean;
+  handoffStatus?: 'PENDING_DELIVERY' | 'SHIPPED' | 'CONFIRMED' | 'DISPUTED' | string;
+  shippingNote?: string | null;
+  trackingInfo?: string | null;
+  bondReleased?: boolean;
 };
 
 export type ApiBid = {

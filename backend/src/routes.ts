@@ -124,6 +124,25 @@ async function insertInvoice(
 
 export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: RoomEvents, config: Config,
   holdAdapter: IHoldInvoiceAdapter, runWorkers?: () => Promise<void>, settlementAdapter?: ISettlementAdapter) {
+  let handoffTablePromise: Promise<void> | null = null;
+  const ensureHandoffsTable = () => {
+    if (!handoffTablePromise) {
+      handoffTablePromise = pool.query(`
+        CREATE TABLE IF NOT EXISTS auction_handoffs (
+          auction_id UUID PRIMARY KEY REFERENCES auctions(id) ON DELETE CASCADE,
+          seller_contact TEXT,
+          require_delivery_confirm BOOLEAN NOT NULL DEFAULT false,
+          handoff_status TEXT NOT NULL DEFAULT 'PENDING_DELIVERY',
+          shipping_note TEXT,
+          tracking_info TEXT,
+          bond_released BOOLEAN NOT NULL DEFAULT false,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+      `).then(() => undefined);
+    }
+    return handoffTablePromise;
+  };
+
   let walletTablePromise: Promise<void> | null = null;
   const ensureWalletTransfersTable = () => {
     if (!walletTablePromise) {
@@ -332,6 +351,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
 
   app.get('/api/auctions/:id', async (request) => {
     const { id } = idParams.parse(request.params);
+    await ensureHandoffsTable();
     // Eagerly expire overdue unpaid invoices for this room so serverless deployments reflect EXPIRED immediately.
     await pool.query(`
       WITH expired_inv AS (
@@ -349,8 +369,23 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       WHERE id IN (SELECT bid_id FROM expired_inv WHERE bid_id IS NOT NULL)
         AND status = 'PENDING_PAYMENT'
     `, [id]);
-    const auction = await pool.query<Row>('SELECT * FROM auctions WHERE id = $1', [id]);
+    const auction = await pool.query<Row>(
+      `SELECT a.*, u.wallet_address AS seller_wallet_address,
+              h.seller_contact, h.require_delivery_confirm, h.handoff_status,
+              h.shipping_note, h.tracking_info, h.bond_released
+       FROM auctions a
+       JOIN users u ON u.id = a.seller_id
+       LEFT JOIN auction_handoffs h ON h.auction_id = a.id
+       WHERE a.id = $1`,
+      [id],
+    );
     if (!auction.rowCount) throw new ApiError(404, 'Auction not found');
+    const row = auction.rows[0];
+    let winnerId: string | null = null;
+    if (row.highest_bid_id) {
+      const winBid = await pool.query<Row>('SELECT bidder_id FROM bids WHERE id = $1', [row.highest_bid_id]);
+      winnerId = winBid.rows[0]?.bidder_id ? String(winBid.rows[0].bidder_id) : null;
+    }
     const [bids, topBids, history] = await Promise.all([
       pool.query<Row>('SELECT * FROM bids WHERE auction_id = $1 ORDER BY created_at DESC LIMIT 50', [id]),
       pool.query<Row>(`SELECT * FROM bids WHERE auction_id = $1 AND status IN
@@ -358,15 +393,41 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         ORDER BY amount_shannons DESC, created_at ASC LIMIT 10`, [id]),
       pool.query<Row>('SELECT id, event_type, actor_id, payload, created_at FROM auction_events WHERE auction_id = $1 ORDER BY id DESC LIMIT 100', [id]),
     ]);
-    return { auction: auctionJson(auction.rows[0]), bids: bids.rows.map(bidJson),
-      topBids: topBids.rows.map(bidJson), events: history.rows };
+    return {
+      auction: {
+        ...auctionJson(row),
+        sellerWalletAddress: row.seller_wallet_address ? String(row.seller_wallet_address) : null,
+        winnerId,
+        sellerContact: row.seller_contact ? String(row.seller_contact) : null,
+        requireDeliveryConfirm: Boolean(row.require_delivery_confirm),
+        handoffStatus: row.handoff_status ? String(row.handoff_status) : 'PENDING_DELIVERY',
+        shippingNote: row.shipping_note ? String(row.shipping_note) : null,
+        trackingInfo: row.tracking_info ? String(row.tracking_info) : null,
+        bondReleased: Boolean(row.bond_released),
+      },
+      bids: bids.rows.map(bidJson),
+      topBids: topBids.rows.map(bidJson),
+      events: history.rows,
+    };
   });
 
   app.post('/api/auctions', { preHandler: createRoomLimiter }, async (request, reply) => {
     const sellerId = await userId(request);
+    await ensureHandoffsTable();
+    const imageSchema = z
+      .string()
+      .max(240_000)
+      .refine(
+        (v) =>
+          /^https?:\/\/\S+$/i.test(v) ||
+          /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(v),
+        'Image must be an https:// URL or PNG/JPEG/WebP data URI',
+      );
     const body = z.object({ title: z.string().trim().min(1).max(200), description: z.string().max(5000).default(''),
-      imageUrl: z.string().url().optional(), assetReference: z.string().max(300).optional(),
+      imageUrl: imageSchema.optional(), assetReference: z.string().max(300).optional(),
       category: z.string().max(100).optional(), communityHost: z.string().max(200).optional(),
+      sellerContact: z.string().trim().max(200).optional(),
+      requireDeliveryConfirm: z.boolean().default(false),
       featuredPinned: z.boolean().default(false), reserveAmountShannons: amountSchema,
       minIncrementShannons: amountSchema, durationSeconds: z.number().int().min(60).max(86400) }).parse(request.body);
     const reserve = parseAmount(body.reserveAmountShannons);
@@ -374,6 +435,9 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const bond = reserve / 20n > 30000000000n ? reserve / 20n : 30000000000n;
     const now = new Date();
     const end = new Date(now.getTime() + body.durationSeconds * 1000);
+    const bondHoldExpiry = body.requireDeliveryConfirm
+      ? new Date(end.getTime() + 7 * 24 * 60 * 60_000)
+      : new Date(end.getTime() + 60 * 60_000);
     const result = await transaction(pool, async (client) => {
       const created = await client.query<Row>(`
         INSERT INTO auctions (seller_id, title, description, image_url, asset_reference, category,
@@ -384,13 +448,119 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           body.category ?? null, body.communityHost ?? null, body.featuredPinned,
           reserve.toString(), increment.toString(), bond.toString(), now, end]);
       const auction = created.rows[0];
+      await client.query(
+        `INSERT INTO auction_handoffs (auction_id, seller_contact, require_delivery_confirm)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (auction_id) DO UPDATE SET
+           seller_contact = EXCLUDED.seller_contact,
+           require_delivery_confirm = EXCLUDED.require_delivery_confirm`,
+        [auction.id, body.sellerContact || null, body.requireDeliveryConfirm],
+      );
       const invoice = await insertInvoice(client, { auctionId: String(auction.id) }, bond,
-        new Date(now.getTime() + 5 * 60_000), new Date(end.getTime() + 60 * 60_000), holdAdapter);
+        new Date(now.getTime() + 5 * 60_000), bondHoldExpiry, holdAdapter);
       await client.query(`INSERT INTO auction_events (auction_id, event_type, actor_id)
         VALUES ($1, 'AUCTION_CREATED', $2)`, [auction.id, sellerId]);
       return { auction: auctionJson(auction), invoice };
     });
     return reply.code(201).send(result);
+  });
+
+  app.post('/api/auctions/:id/handoff', { preHandler: invoiceLimiter }, async (request) => {
+    const actorId = await userId(request);
+    const { id } = idParams.parse(request.params);
+    await ensureHandoffsTable();
+    const body = z.object({
+      action: z.enum(['UPDATE_SHIPPING', 'MARK_SHIPPED', 'CONFIRM_RECEIVED', 'REPORT_DISPUTE']),
+      shippingNote: z.string().trim().max(500).optional(),
+      trackingInfo: z.string().trim().max(300).optional(),
+    }).parse(request.body);
+
+    const outcome = await transaction(pool, async (client) => {
+      const found = await client.query<Row>('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [id]);
+      if (!found.rowCount) throw new ApiError(404, 'Auction not found');
+      const auction = found.rows[0];
+      if (!['SETTLING', 'SETTLED', 'DISPUTED'].includes(String(auction.status))) {
+        throw new ApiError(409, 'Delivery handoff is only available after bidding ends');
+      }
+      let winnerId: string | null = null;
+      if (auction.highest_bid_id) {
+        const winBid = await client.query<Row>('SELECT bidder_id FROM bids WHERE id = $1', [auction.highest_bid_id]);
+        winnerId = winBid.rows[0]?.bidder_id ? String(winBid.rows[0].bidder_id) : null;
+      }
+      const isSeller = String(auction.seller_id) === actorId;
+      const isWinner = winnerId === actorId;
+      if (!isSeller && !isWinner) {
+        throw new ApiError(403, 'Only the seller or winning bidder can update delivery handoff');
+      }
+
+      await client.query(
+        `INSERT INTO auction_handoffs (auction_id) VALUES ($1) ON CONFLICT (auction_id) DO NOTHING`,
+        [id],
+      );
+
+      if (body.action === 'UPDATE_SHIPPING') {
+        if (!isWinner) throw new ApiError(403, 'Only the winning bidder can submit shipping details');
+        await client.query(
+          `UPDATE auction_handoffs SET shipping_note = $1, updated_at = now() WHERE auction_id = $2`,
+          [body.shippingNote ?? null, id],
+        );
+        return { handoffStatus: 'UPDATED', shouldRunWorkers: false };
+      }
+
+      if (body.action === 'MARK_SHIPPED') {
+        if (!isSeller) throw new ApiError(403, 'Only the seller can mark the item shipped');
+        await client.query(
+          `UPDATE auction_handoffs SET handoff_status = 'SHIPPED', tracking_info = COALESCE($1, tracking_info), updated_at = now() WHERE auction_id = $2`,
+          [body.trackingInfo ?? null, id],
+        );
+        await client.query(
+          `INSERT INTO auction_events (auction_id, event_type, actor_id, payload) VALUES ($1, 'ITEM_SHIPPED', $2, $3)`,
+          [id, actorId, JSON.stringify({ trackingInfo: body.trackingInfo ?? '' })],
+        );
+        return { handoffStatus: 'SHIPPED', shouldRunWorkers: false };
+      }
+
+      if (body.action === 'CONFIRM_RECEIVED') {
+        if (!isWinner) throw new ApiError(403, 'Only the winning bidder can confirm delivery');
+        await client.query(
+          `UPDATE auction_handoffs SET handoff_status = 'CONFIRMED', bond_released = true, updated_at = now() WHERE auction_id = $1`,
+          [id],
+        );
+        const bond = await client.query<Row>('SELECT id, status FROM hold_invoices WHERE seller_bond_auction_id = $1', [id]);
+        if (bond.rowCount && bond.rows[0].status === 'ACCEPTED') {
+          await client.query(
+            `INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+             VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+            [id, bond.rows[0].id, `cancel-bond:${id}`],
+          );
+        }
+        await client.query(
+          `INSERT INTO auction_events (auction_id, event_type, actor_id) VALUES ($1, 'DELIVERY_CONFIRMED', $2)`,
+          [id, actorId],
+        );
+        return { handoffStatus: 'CONFIRMED', shouldRunWorkers: true };
+      }
+
+      await client.query(
+        `UPDATE auction_handoffs SET handoff_status = 'DISPUTED', updated_at = now() WHERE auction_id = $1`,
+        [id],
+      );
+      await client.query(
+        `UPDATE auctions SET status = 'DISPUTED' WHERE id = $1 AND status IN ('SETTLED', 'SETTLING')`,
+        [id],
+      );
+      await client.query(
+        `INSERT INTO auction_events (auction_id, event_type, actor_id) VALUES ($1, 'DELIVERY_DISPUTED', $2)`,
+        [id, actorId],
+      );
+      return { handoffStatus: 'DISPUTED', shouldRunWorkers: false };
+    });
+
+    if (outcome.shouldRunWorkers) {
+      await runWorkers?.();
+    }
+    events.publish(id, 'HANDOFF_UPDATED', { handoffStatus: outcome.handoffStatus });
+    return outcome;
   });
 
   app.post('/api/auctions/:id/cancel', async (request) => {

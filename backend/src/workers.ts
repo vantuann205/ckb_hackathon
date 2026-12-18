@@ -14,10 +14,17 @@ async function closeExpiredAuctions(pool: pg.Pool, events: RoomEvents) {
     for (const auction of result.rows) {
       const id = String(auction.id);
       const bond = await client.query<Row>('SELECT id FROM hold_invoices WHERE seller_bond_auction_id = $1', [id]);
+      const handoff = await client.query<Row>(
+        'SELECT require_delivery_confirm FROM auction_handoffs WHERE auction_id = $1',
+        [id],
+      ).catch(() => ({ rowCount: 0, rows: [] as Row[] }));
+      const holdBondForDelivery = Boolean(auction.highest_bid_id) && Boolean(handoff.rows[0]?.require_delivery_confirm);
       await client.query("UPDATE auctions SET status = 'SETTLING' WHERE id = $1", [id]);
-      await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
-        VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
-        [id, bond.rows[0].id, `cancel-bond:${id}`]);
+      if (!holdBondForDelivery) {
+        await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+          VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+          [id, bond.rows[0].id, `cancel-bond:${id}`]);
+      }
       if (auction.highest_bid_id) {
         const winner = await client.query<Row>('SELECT id FROM hold_invoices WHERE bid_id = $1', [auction.highest_bid_id]);
         await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
