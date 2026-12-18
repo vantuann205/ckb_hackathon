@@ -10,7 +10,7 @@ Built for collectors and Discord / Telegram sellers who cannot pay L1 gas on eve
 | --- | --- |
 | **Live app** | [bidlock.dpaii.id.vn](https://bidlock.dpaii.id.vn) |
 | **Demo video** | [youtu.be/7pqHei9U6Cw](https://youtu.be/7pqHei9U6Cw) |
-| **Pitch deck** | [Canva — BidLock](https://www.canva.com/design/DAHeGKfwr-M/LS57YelR_idNmWjFab1hjQ/view?utm_content=DAHeGKfwr-M&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=h0b8e2c0e0a) |
+| **Pitch deck** | [Canva - BidLock](https://www.canva.com/design/DAHeGKfwr-M/LS57YelR_idNmWjFab1hjQ/view?utm_content=DAHeGKfwr-M&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=h0b8e2c0e0a) |
 | **Network** | CKB Pudge testnet · Fiber RPC · in-browser `fiber-wasm` |
 | **Health** | `GET https://bidlock.dpaii.id.vn/api/health` → `{ "fiber": "rpc", "settlement": "ckb" }` |
 
@@ -22,10 +22,10 @@ CKBoost / Nervos Fiber Quest 3.
 
 | Step | Fiber primitive | What the user sees |
 | --- | --- | --- |
-| Open liquidity | Channel open (≈100 CKB one-time reserve, not per bid) | `/funds` — L1 deposit, spendable L2 |
+| Open liquidity | Channel open (≈100 CKB one-time reserve, not per bid) | `/funds` - L1 deposit, spendable L2 |
 | Seller bond | `new_invoice` hold | Room goes live after the bond locks |
 | Bid | `new_invoice` hold, 0 L1 gas | Lock bid & pay via Fiber |
-| Outbid | `cancel_invoice` on the previous hold | **OUTBID (REFUNDED)** — same L2, bid again |
+| Outbid | `cancel_invoice` on the previous hold | **OUTBID (REFUNDED)** - same L2, bid again |
 | Close | `settle_invoice` on the winner | CKB L1 escrow + explorer hash |
 
 Coordinator + browser node: not a click dummy. The demo video walks one full two-bidder room on Pudge.
@@ -50,7 +50,7 @@ sequenceDiagram
     Coord-->>BidA: Leading
     BidB->>Fiber: Higher hold invoice H_B
     Coord->>Fiber: cancel_invoice H_A
-    Coord-->>BidA: Refunded — reuse same L2
+    Coord-->>BidA: Refunded - reuse same L2
     Note over Coord: Timer ends
     Coord->>Fiber: settle_invoice H_B
     Coord->>CKB: Anchor settlement + 7-day escrow
@@ -67,13 +67,13 @@ Off-chain speed, on-chain finality. Funds stay in the bidder’s Fiber channel u
 | [`/`](https://bidlock.dpaii.id.vn) | Protocol story, economics, hold-invoice simulator |
 | [`/funds`](https://bidlock.dpaii.id.vn/funds) | CCC login, L1 ↔ Fiber L2, spendable vs channel reserve |
 | [`/create`](https://bidlock.dpaii.id.vn/create) | Asset (physical + digital: Spore NFT, node pass, OTC), bidding, boost, seller bond |
-| [`/rooms`](https://bidlock.dpaii.id.vn/rooms) | Live directory — **create a room**; landing showcase cards can be preview |
+| [`/rooms`](https://bidlock.dpaii.id.vn/rooms) | Live directory - **create a room**; landing showcase cards can be preview |
 | [`/rooms/[id]`](https://bidlock.dpaii.id.vn/rooms) | Live bids, instant refunds, L1 escrow, in-app handoff, explorer tx |
 | [`/dashboard`](https://bidlock.dpaii.id.vn/dashboard) | Seller inventory from Neon |
 
 **Shipped:** CCC wallets, `fiber-wasm` light node, Fiber hold invoices, instant outbid refunds, CKB L1 settlement memo, 7-day delivery escrow, physical handoff thread.
 
-**Not shipped (UI / copy only):** Discord/Telegram bots, 20% host split payouts, Pro $19/mo, paid Featured Pin. L2 → L1 withdraw is still unreliable — omitted from the demo video.
+**Not shipped (UI / copy only):** Discord/Telegram bots, 20% host split payouts, Pro $19/mo, paid Featured Pin. L2 → L1 withdraw is still unreliable - omitted from the demo video.
 
 ---
 
