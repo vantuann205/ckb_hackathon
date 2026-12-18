@@ -187,6 +187,64 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     return walletTablePromise;
   };
 
+  const verifyCkbTransferToAddress = async (
+    txHash: string,
+    recipientAddress: string,
+    expectedSporeId?: string | null,
+  ): Promise<{ ok: boolean; reason?: string }> => {
+    const network = config.ckbNetwork ?? 'testnet';
+    const ckbRpcUrl = network === 'mainnet' ? 'https://mainnet.ckb.dev/' : 'https://testnet.ckbapp.dev/';
+    const owner = network === 'mainnet' ? ccc.ClientPublicMainnet.open() : ccc.ClientPublicTestnet.open();
+    try {
+      const targetAddr = await ccc.Address.fromString(recipientAddress, owner.value);
+      const targetLock = targetAddr.script;
+      const resp = await fetch(ckbRpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'get_transaction', params: [txHash] }),
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!resp.ok) return { ok: false, reason: `CKB RPC HTTP ${resp.status}` };
+      const data = await resp.json() as {
+        result?: {
+          tx_status?: { status?: string };
+          transaction?: {
+            outputs?: Array<{
+              lock?: { code_hash?: string; hash_type?: string; args?: string };
+              type?: { code_hash?: string; hash_type?: string; args?: string } | null;
+            }>;
+          };
+        };
+      };
+      const txStatus = data.result?.tx_status?.status;
+      if (txStatus !== 'committed') {
+        return { ok: false, reason: `Transaction is ${txStatus ?? 'not found'} (must be committed on CKB L1)` };
+      }
+      const outputs = data.result?.transaction?.outputs ?? [];
+      const matchingOutputs = outputs.filter(
+        (out) =>
+          out.lock?.code_hash?.toLowerCase() === targetLock.codeHash.toLowerCase() &&
+          out.lock?.hash_type?.toLowerCase() === targetLock.hashType.toLowerCase() &&
+          out.lock?.args?.toLowerCase() === targetLock.args.toLowerCase(),
+      );
+      if (matchingOutputs.length === 0) {
+        return { ok: false, reason: 'Transaction has no output transferring to the winning bidder address' };
+      }
+      const cleanSpore = expectedSporeId?.trim();
+      if (cleanSpore && /^0x[0-9a-fA-F]{64}$/.test(cleanSpore)) {
+        const sporeMatch = matchingOutputs.some(
+          (out) => out.type?.args?.toLowerCase() === cleanSpore.toLowerCase(),
+        );
+        if (!sporeMatch) {
+          return { ok: false, reason: 'Transaction output to winner does not carry the expected Spore / Type ID' };
+        }
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : 'Could not verify CKB L1 transaction' };
+    }
+  };
+
   const checkCkbTxCommitted = async (txHash: string): Promise<boolean> => {
     const network = config.ckbNetwork ?? 'testnet';
     const ckbRpcUrl = network === 'mainnet' ? 'https://mainnet.ckb.dev/' : 'https://testnet.ckbapp.dev/';
@@ -474,7 +532,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const end = new Date(now.getTime() + body.durationSeconds * 1000);
     const bondHoldExpiry = body.requireDeliveryConfirm
       ? new Date(end.getTime() + 7 * 24 * 60 * 60_000)
-      : new Date(end.getTime() + 60 * 60_000);
+      : new Date(end.getTime() + 24 * 60 * 60_000);
     const result = await transaction(pool, async (client) => {
       const created = await client.query<Row>(`
         INSERT INTO auctions (seller_id, title, description, image_url, asset_reference, category,
@@ -510,10 +568,44 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const { id } = idParams.parse(request.params);
     await ensureHandoffsTable();
     const body = z.object({
-      action: z.enum(['UPDATE_SHIPPING', 'MARK_SHIPPED', 'CONFIRM_RECEIVED', 'REPORT_DISPUTE']),
+      action: z.enum(['UPDATE_SHIPPING', 'MARK_SHIPPED', 'CONFIRM_RECEIVED', 'VERIFY_ONCHAIN_TRANSFER', 'REPORT_DISPUTE']),
       shippingNote: z.string().trim().max(500).optional(),
       trackingInfo: z.string().trim().max(300).optional(),
+      txHash: z.string().trim().regex(/^0x[0-9a-fA-F]{64}$/, 'Invalid CKB transaction hash').optional(),
     }).parse(request.body);
+
+    let verifiedTxHash: string | null = null;
+    if (body.action === 'VERIFY_ONCHAIN_TRANSFER') {
+      if (!body.txHash) throw new ApiError(400, 'CKB transaction hash (0x...) is required');
+      const precheck = await pool.query<Row>(
+        `SELECT a.seller_id, a.highest_bid_id, a.asset_reference, u.wallet_address AS winner_wallet
+         FROM auctions a
+         LEFT JOIN bids b ON b.id = a.highest_bid_id
+         LEFT JOIN users u ON u.id = b.bidder_id
+         WHERE a.id = $1`,
+        [id],
+      );
+      if (!precheck.rowCount) throw new ApiError(404, 'Auction not found');
+      const row = precheck.rows[0];
+      if (String(row.seller_id) !== actorId) {
+        throw new ApiError(403, 'Only the seller can submit an on-chain transfer proof');
+      }
+      const winnerWallet = row.winner_wallet ? String(row.winner_wallet) : null;
+      if (!winnerWallet) throw new ApiError(409, 'Winning bidder wallet not found');
+      if (config.settlementMode === 'mock' && winnerWallet.startsWith('test:')) {
+        if (body.txHash === `0x${'0'.repeat(64)}`) {
+          throw new ApiError(409, 'Transaction is not committed on CKB L1');
+        }
+        verifiedTxHash = body.txHash;
+      } else {
+        const assetRef = row.asset_reference ? String(row.asset_reference) : null;
+        const verified = await verifyCkbTransferToAddress(body.txHash, winnerWallet, assetRef);
+        if (!verified.ok) {
+          throw new ApiError(409, verified.reason ?? 'On-chain transfer verification failed');
+        }
+        verifiedTxHash = body.txHash;
+      }
+    }
 
     const outcome = await transaction(pool, async (client) => {
       const found = await client.query<Row>('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [id]);
@@ -560,8 +652,13 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         return { handoffStatus: 'SHIPPED', shouldRunWorkers: false };
       }
 
-      if (body.action === 'CONFIRM_RECEIVED') {
-        if (!isWinner) throw new ApiError(403, 'Only the winning bidder can confirm delivery');
+      if (body.action === 'CONFIRM_RECEIVED' || body.action === 'VERIFY_ONCHAIN_TRANSFER') {
+        if (body.action === 'CONFIRM_RECEIVED' && !isWinner) {
+          throw new ApiError(403, 'Only the winning bidder can confirm delivery');
+        }
+        if (body.action === 'VERIFY_ONCHAIN_TRANSFER' && !isSeller) {
+          throw new ApiError(403, 'Only the seller can submit an on-chain transfer proof');
+        }
         if (String(auction.status) === 'DISPUTED') {
           throw new ApiError(409, 'Cannot confirm delivery on a disputed auction');
         }
@@ -572,9 +669,15 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         if (existingHandoff.rows[0]?.handoff_status === 'DISPUTED') {
           throw new ApiError(409, 'Cannot confirm delivery on a disputed auction');
         }
+        const nextHandoffStatus = body.action === 'VERIFY_ONCHAIN_TRANSFER' ? 'VERIFIED_ONCHAIN' : 'CONFIRMED';
         await client.query(
-          `UPDATE auction_handoffs SET handoff_status = 'CONFIRMED', bond_released = true, updated_at = now() WHERE auction_id = $1`,
-          [id],
+          `UPDATE auction_handoffs
+           SET handoff_status = $1,
+               bond_released = true,
+               tracking_info = COALESCE($2, tracking_info),
+               updated_at = now()
+           WHERE auction_id = $3`,
+          [nextHandoffStatus, verifiedTxHash, id],
         );
         const bond = await client.query<Row>('SELECT id, status FROM hold_invoices WHERE seller_bond_auction_id = $1', [id]);
         if (bond.rowCount && bond.rows[0].status === 'ACCEPTED') {
@@ -584,18 +687,32 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
             [id, bond.rows[0].id, `cancel-bond:${id}`],
           );
         }
-        if (auction.highest_bid_id && !auction.settlement_tx_hash) {
-          await client.query(
-            `INSERT INTO settlement_jobs (auction_id, job_type, dedupe_key)
-             VALUES ($1, 'ANCHOR_L1', $2) ON CONFLICT (dedupe_key) DO NOTHING`,
-            [id, `anchor-l1:${id}`],
-          );
+        if (auction.highest_bid_id) {
+          const winnerInv = await client.query<Row>('SELECT id, status FROM hold_invoices WHERE bid_id = $1', [auction.highest_bid_id]);
+          if (winnerInv.rowCount && winnerInv.rows[0].status === 'ACCEPTED') {
+            await client.query(
+              `INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+               VALUES ($1, 'SETTLE_WINNER', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+              [id, winnerInv.rows[0].id, `settle-winner:${id}`],
+            );
+          } else if (!auction.settlement_tx_hash) {
+            await client.query(
+              `INSERT INTO settlement_jobs (auction_id, job_type, dedupe_key)
+               VALUES ($1, 'ANCHOR_L1', $2) ON CONFLICT (dedupe_key) DO NOTHING`,
+              [id, `anchor-l1:${id}`],
+            );
+          }
         }
         await client.query(
-          `INSERT INTO auction_events (auction_id, event_type, actor_id) VALUES ($1, 'DELIVERY_CONFIRMED', $2)`,
-          [id, actorId],
+          `INSERT INTO auction_events (auction_id, event_type, actor_id, payload) VALUES ($1, $2, $3, $4)`,
+          [
+            id,
+            body.action === 'VERIFY_ONCHAIN_TRANSFER' ? 'ONCHAIN_TRANSFER_VERIFIED' : 'DELIVERY_CONFIRMED',
+            actorId,
+            JSON.stringify(verifiedTxHash ? { txHash: verifiedTxHash } : {}),
+          ],
         );
-        return { handoffStatus: 'CONFIRMED', shouldRunWorkers: true };
+        return { handoffStatus: nextHandoffStatus, shouldRunWorkers: true };
       }
 
       await client.query(
@@ -682,10 +799,17 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       const created = await client.query<Row>(`
         INSERT INTO bids (auction_id, bidder_id, amount_shannons, idempotency_key)
         VALUES ($1,$2,$3,$4) RETURNING *`, [id, bidderId, amount.toString(), body.idempotencyKey]);
+      const handoffCfg = await client.query<Row>(
+        'SELECT require_delivery_confirm FROM auction_handoffs WHERE auction_id = $1',
+        [id],
+      );
+      const isEscrowed = Boolean(handoffCfg.rows[0]?.require_delivery_confirm);
+      const holdExpiry = isEscrowed
+        ? new Date(new Date(String(auction.end_at)).getTime() + 60 * 60_000)
+        : new Date(new Date(String(auction.end_at)).getTime() + 24 * 60 * 60_000);
       const now = new Date();
       const invoice = await insertInvoice(client, { bidId: String(created.rows[0].id) }, amount,
-        new Date(now.getTime() + 90_000),
-        new Date(new Date(String(auction.end_at)).getTime() + 60 * 60_000), holdAdapter);
+        new Date(now.getTime() + 90_000), holdExpiry, holdAdapter);
       return { bid: bidJson(created.rows[0]), invoice };
     });
     return reply.code(201).send(result);

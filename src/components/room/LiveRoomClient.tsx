@@ -105,6 +105,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [shippingInput, setShippingInput] = useState('');
   const [trackingInput, setTrackingInput] = useState('');
+  const [onChainTxInput, setOnChainTxInput] = useState('');
   const [handoffBusy, setHandoffBusy] = useState(false);
   const roomDraftKey = `bidlock:room-draft:${auctionId}`;
   const roomHydratedRef = useRef(false);
@@ -347,7 +348,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   };
 
   const handleHandoff = async (
-    action: 'UPDATE_SHIPPING' | 'MARK_SHIPPED' | 'CONFIRM_RECEIVED' | 'REPORT_DISPUTE',
+    action: 'UPDATE_SHIPPING' | 'MARK_SHIPPED' | 'CONFIRM_RECEIVED' | 'VERIFY_ONCHAIN_TRANSFER' | 'REPORT_DISPUTE',
   ) => {
     if (!apiToken) {
       openWalletModal();
@@ -362,12 +363,14 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
           action,
           ...(action === 'UPDATE_SHIPPING' ? { shippingNote: shippingInput.trim() } : {}),
           ...(action === 'MARK_SHIPPED' ? { trackingInfo: trackingInput.trim() } : {}),
+          ...(action === 'VERIFY_ONCHAIN_TRANSFER' ? { txHash: onChainTxInput.trim() } : {}),
         },
       });
       if (action === 'UPDATE_SHIPPING') toast.success('Shipping Note Saved', 'Shared with the seller.');
-      if (action === 'MARK_SHIPPED') toast.success('Marked as Shipped', 'Tracking info sent to the winning bidder.');
-      if (action === 'CONFIRM_RECEIVED') toast.success('Delivery Confirmed', 'Seller Bond released back to Seller L2.');
-      if (action === 'REPORT_DISPUTE') toast.warning('Dispute Opened', 'Seller Bond remains locked for review.');
+      if (action === 'MARK_SHIPPED') toast.success('Marked as Shipped', 'Delivery proof sent to the winning bidder.');
+      if (action === 'CONFIRM_RECEIVED') toast.success('Delivery Confirmed', 'Payout & Seller Bond released.');
+      if (action === 'VERIFY_ONCHAIN_TRANSFER') toast.success('On-Chain Transfer Verified', 'CKB L1 transfer confirmed — payout & bond released!');
+      if (action === 'REPORT_DISPUTE') toast.warning('Dispute Opened', 'Funds and Seller Bond remain locked for review.');
       await load();
     } catch (err) {
       toast.error('Handoff Error', err instanceof Error ? err.message : 'Could not update delivery handoff');
@@ -572,8 +575,10 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
             <span>
               {room.status === 'SETTLED'
                 ? 'SETTLED ON CKB L1'
-                : room.status === 'SETTLING' && room.requireDeliveryConfirm && room.highestBidId
-                  ? 'L1 ESCROW HOLDING'
+                : room.status === 'SETTLING' && room.highestBidId
+                  ? room.requireDeliveryConfirm
+                    ? 'L1 ESCROW HOLDING'
+                    : 'L2 HOLD (24H)'
                   : room.status === 'ACTIVE' && secondsLeft === 0
                     ? 'CLOSING...'
                     : room.status === 'ACTIVE'
@@ -771,15 +776,19 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     ? 'Auction Completed & Anchored on CKB L1'
                     : room.status === 'CANCELLED'
                       ? 'Auction Closed Without Bids'
-                      : room.status === 'SETTLING' && room.requireDeliveryConfirm && room.highestBidId
-                        ? 'Funds Held in CKB L1 Escrow (7-Day Protection)'
+                      : room.status === 'SETTLING' && room.highestBidId
+                        ? room.requireDeliveryConfirm
+                          ? 'Funds Held in CKB L1 Escrow (7-Day Protection)'
+                          : 'Funds Held on Fiber L2 (24-Hour Protection)'
                         : 'Settlement In Progress'}
                 </strong>
                 <p>
                   {room.status === 'SETTLED'
                     ? `The winning Fiber Hold Invoice was settled, outbid holds were cancelled, and the settlement memo is anchored on ${networkLabel}.`
-                    : room.status === 'SETTLING' && room.requireDeliveryConfirm && room.highestBidId
-                      ? `Winning bid is secured in CKB L1 Escrow and Seller Bond remains locked. Payout releases immediately when the buyer confirms delivery${room.escrowReleaseAt ? ` (or auto-releases on ${new Date(room.escrowReleaseAt).toLocaleString()})` : ''}.`
+                    : room.status === 'SETTLING' && room.highestBidId
+                      ? room.requireDeliveryConfirm
+                        ? `Winning bid is secured in CKB L1 Escrow and Seller Bond remains locked. Payout releases immediately when the buyer confirms delivery or on-chain proof is verified${room.escrowReleaseAt ? ` (auto-releases ${new Date(room.escrowReleaseAt).toLocaleString()})` : ''}.`
+                        : `Winning Hold Invoice remains locked on Fiber L2. Payout settles immediately when the buyer confirms receipt or an on-chain CKB L1 transfer to the winner is verified${room.escrowReleaseAt ? ` (auto-releases ${new Date(room.escrowReleaseAt).toLocaleString()})` : ''}.`
                       : 'Bidding window has ended. The coordinator worker is finalizing invoices and CKB L1 proof.'}
                 </p>
                 {explorerUrl && (
@@ -799,7 +808,9 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   <strong>Physical Handoff &amp; Delivery Confirmation</strong>
                   <span
                     className={`room-status-pill ${
-                      room.handoffStatus === 'CONFIRMED' || room.handoffStatus === 'AUTO_RELEASED'
+                      room.handoffStatus === 'CONFIRMED' ||
+                      room.handoffStatus === 'VERIFIED_ONCHAIN' ||
+                      room.handoffStatus === 'AUTO_RELEASED'
                         ? 'status-live'
                         : room.handoffStatus === 'DISPUTED'
                           ? 'status-disputed'
@@ -839,7 +850,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   )}
                 </div>
 
-                {isWinner && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'AUTO_RELEASED' && room.handoffStatus !== 'DISPUTED' && (
+                {isWinner &&
+                  room.handoffStatus !== 'CONFIRMED' &&
+                  room.handoffStatus !== 'VERIFIED_ONCHAIN' &&
+                  room.handoffStatus !== 'AUTO_RELEASED' &&
+                  room.handoffStatus !== 'DISPUTED' && (
                   <div className="handoff-controls">
                     <div className="handoff-input-row">
                       <input
@@ -882,12 +897,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   </div>
                 )}
 
-                {isSeller && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'AUTO_RELEASED' && room.handoffStatus !== 'DISPUTED' && (
+                {isSeller && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'VERIFIED_ONCHAIN' && room.handoffStatus !== 'AUTO_RELEASED' && room.handoffStatus !== 'DISPUTED' && (
                   <div className="handoff-controls">
                     <div className="handoff-input-row">
                       <input
                         type="text"
-                        placeholder="Enter tracking number or handoff proof..."
+                        placeholder="Enter tracking number or delivery link..."
                         value={trackingInput}
                         onChange={(e) => setTrackingInput(e.target.value)}
                       />
@@ -898,6 +913,22 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                         onClick={() => void handleHandoff('MARK_SHIPPED')}
                       >
                         Mark Shipped
+                      </button>
+                    </div>
+                    <div className="handoff-input-row">
+                      <input
+                        type="text"
+                        placeholder="On-chain CKB L1 transfer TxHash (0x...) for Spore NFT / asset..."
+                        value={onChainTxInput}
+                        onChange={(e) => setOnChainTxInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="studio-action-btn is-primary"
+                        disabled={handoffBusy || !/^0x[0-9a-fA-F]{64}$/.test(onChainTxInput.trim())}
+                        onClick={() => void handleHandoff('VERIFY_ONCHAIN_TRANSFER')}
+                      >
+                        Verify CKB L1 Tx
                       </button>
                     </div>
                   </div>

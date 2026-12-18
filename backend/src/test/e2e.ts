@@ -116,11 +116,27 @@ async function main() {
       end_at = now() - interval '1 second' WHERE id = $1`, [auctionId]);
     while (Date.now() < deadline + 10000) {
       const status = await call('GET', `/api/auctions/${auctionId}`);
-      if (status.auction.status === 'SETTLED') break;
+      if (status.auction.status === 'SETTLING' && status.auction.escrowReleaseAt) break;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
+    const l2Held = await call('GET', `/api/auctions/${auctionId}`);
+    assert.equal(l2Held.auction.status, 'SETTLING');
+    assert.equal(l2Held.auction.settlementTxHash, null);
+    assert.equal((await call('GET', `/api/invoices/${b.invoice.paymentHash}/status`, bidderB.token)).status, 'ACCEPTED');
+
+    const badTxRes = await app.inject({
+      method: 'POST', url: `/api/auctions/${auctionId}/handoff`,
+      headers: { authorization: `Bearer ${seller.token}` },
+      payload: { action: 'VERIFY_ONCHAIN_TRANSFER', txHash: `0x${'0'.repeat(64)}` },
+    });
+    assert.equal(badTxRes.statusCode, 409);
+
+    await call('POST', `/api/auctions/${auctionId}/handoff`, seller.token, {
+      action: 'VERIFY_ONCHAIN_TRANSFER', txHash: `0x${'a'.repeat(64)}`,
+    });
     const settled = await call('GET', `/api/auctions/${auctionId}`);
     assert.equal(settled.auction.status, 'SETTLED');
+    assert.equal(settled.auction.handoffStatus, 'VERIFIED_ONCHAIN');
     assert.equal(settled.bids.find((bid: { id: string }) => bid.id === b.bid.id).status, 'SETTLED_WINNER');
     assert.match(settled.auction.settlementTxHash, /^mock_/);
     assert.equal(settled.topBids[0].id, b.bid.id);
