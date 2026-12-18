@@ -105,6 +105,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const lastMinRef = useRef<number>(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [shippingInput, setShippingInput] = useState('');
+  const [sellerChatInput, setSellerChatInput] = useState('');
   const [trackingInput, setTrackingInput] = useState('');
   const [onChainTxInput, setOnChainTxInput] = useState('');
   const [handoffBusy, setHandoffBusy] = useState(false);
@@ -349,7 +350,13 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   };
 
   const handleHandoff = async (
-    action: 'UPDATE_SHIPPING' | 'MARK_SHIPPED' | 'CONFIRM_RECEIVED' | 'VERIFY_ONCHAIN_TRANSFER' | 'REPORT_DISPUTE',
+    action:
+      | 'UPDATE_SHIPPING'
+      | 'UPDATE_SELLER_NOTE'
+      | 'MARK_SHIPPED'
+      | 'CONFIRM_RECEIVED'
+      | 'VERIFY_ONCHAIN_TRANSFER'
+      | 'REPORT_DISPUTE',
   ) => {
     if (!apiToken) {
       openWalletModal();
@@ -363,11 +370,19 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
         body: {
           action,
           ...(action === 'UPDATE_SHIPPING' ? { shippingNote: shippingInput.trim() } : {}),
+          ...(action === 'UPDATE_SELLER_NOTE' ? { sellerNote: sellerChatInput.trim() } : {}),
           ...(action === 'MARK_SHIPPED' ? { trackingInfo: trackingInput.trim() } : {}),
           ...(action === 'VERIFY_ONCHAIN_TRANSFER' ? { txHash: onChainTxInput.trim() } : {}),
         },
       });
-      if (action === 'UPDATE_SHIPPING') toast.success('Shipping Note Saved', 'Shared with the seller.');
+      if (action === 'UPDATE_SHIPPING') {
+        setShippingInput('');
+        toast.success('Message Sent', 'Shared with the seller.');
+      }
+      if (action === 'UPDATE_SELLER_NOTE') {
+        setSellerChatInput('');
+        toast.success('Message Sent', 'Shared with the winner.');
+      }
       if (action === 'MARK_SHIPPED') toast.success('Marked as Shipped', 'Delivery proof sent to the winning bidder.');
       if (action === 'CONFIRM_RECEIVED') toast.success('Delivery Confirmed', 'Payout & Seller Bond released.');
       if (action === 'VERIFY_ONCHAIN_TRANSFER') toast.success('On-Chain Transfer Verified', 'CKB L1 transfer confirmed — payout & bond released!');
@@ -989,10 +1004,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               explorerUrl={explorerUrl}
               networkLabel={networkLabel}
               shippingInput={shippingInput}
+              sellerChatInput={sellerChatInput}
               trackingInput={trackingInput}
               onChainTxInput={onChainTxInput}
               handoffBusy={handoffBusy}
               onShippingInput={setShippingInput}
+              onSellerChatInput={setSellerChatInput}
               onTrackingInput={setTrackingInput}
               onChainTxInputChange={setOnChainTxInput}
               onHandoff={(action) => void handleHandoff(action)}

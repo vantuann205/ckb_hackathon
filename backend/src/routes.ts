@@ -158,6 +158,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         ALTER TABLE auction_handoffs ADD COLUMN IF NOT EXISTS escrow_release_at TIMESTAMPTZ;
+        ALTER TABLE auction_handoffs ADD COLUMN IF NOT EXISTS seller_note TEXT;
       `).then(() => undefined);
     }
     return handoffTablePromise;
@@ -532,7 +533,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const auction = await pool.query<Row>(
       `SELECT a.*, u.wallet_address AS seller_wallet_address,
               h.seller_contact, h.require_delivery_confirm, h.handoff_status,
-              h.shipping_note, h.tracking_info, h.bond_released, h.escrow_release_at
+              h.shipping_note, h.seller_note, h.tracking_info, h.bond_released, h.escrow_release_at
        FROM auctions a
        JOIN users u ON u.id = a.seller_id
        LEFT JOIN auction_handoffs h ON h.auction_id = a.id
@@ -566,6 +567,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         requireDeliveryConfirm: Boolean(row.require_delivery_confirm),
         handoffStatus: row.handoff_status ? String(row.handoff_status) : 'PENDING_DELIVERY',
         shippingNote: isHandoffParty && row.shipping_note ? String(row.shipping_note) : null,
+        sellerNote: isHandoffParty && row.seller_note ? String(row.seller_note) : null,
         trackingInfo: isHandoffParty ? trackingRaw : publicOnchainProof,
         bondReleased: Boolean(row.bond_released),
         escrowReleaseAt: row.escrow_release_at ? String(row.escrow_release_at) : null,
@@ -654,8 +656,9 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const { id } = idParams.parse(request.params);
     await ensureHandoffsTable();
     const body = z.object({
-      action: z.enum(['UPDATE_SHIPPING', 'MARK_SHIPPED', 'CONFIRM_RECEIVED', 'VERIFY_ONCHAIN_TRANSFER', 'REPORT_DISPUTE']),
+      action: z.enum(['UPDATE_SHIPPING', 'UPDATE_SELLER_NOTE', 'MARK_SHIPPED', 'CONFIRM_RECEIVED', 'VERIFY_ONCHAIN_TRANSFER', 'REPORT_DISPUTE']),
       shippingNote: z.string().trim().max(500).optional(),
+      sellerNote: z.string().trim().max(500).optional(),
       trackingInfo: z.string().trim().max(300).optional(),
       txHash: z.string().trim().regex(/^0x[0-9a-fA-F]{64}$/, 'Invalid CKB transaction hash').optional(),
     }).parse(request.body);
@@ -717,10 +720,33 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       );
 
       if (body.action === 'UPDATE_SHIPPING') {
-        if (!isWinner) throw new ApiError(403, 'Only the winning bidder can submit shipping details');
+        if (!isWinner) throw new ApiError(403, 'Only the winning bidder can send in this thread');
+        const note = (body.shippingNote ?? '').trim();
+        if (!note) throw new ApiError(400, 'Message is required');
         await client.query(
-          `UPDATE auction_handoffs SET shipping_note = $1, updated_at = now() WHERE auction_id = $2`,
-          [body.shippingNote ?? null, id],
+          `UPDATE auction_handoffs
+           SET shipping_note = CASE
+             WHEN shipping_note IS NULL OR btrim(shipping_note) = '' THEN $1
+             ELSE shipping_note || E'\n' || $1
+           END, updated_at = now()
+           WHERE auction_id = $2`,
+          [note, id],
+        );
+        return { handoffStatus: 'UPDATED', shouldRunWorkers: false };
+      }
+
+      if (body.action === 'UPDATE_SELLER_NOTE') {
+        if (!isSeller) throw new ApiError(403, 'Only the seller can send in this thread');
+        const note = (body.sellerNote ?? '').trim();
+        if (!note) throw new ApiError(400, 'Message is required');
+        await client.query(
+          `UPDATE auction_handoffs
+           SET seller_note = CASE
+             WHEN seller_note IS NULL OR btrim(seller_note) = '' THEN $1
+             ELSE seller_note || E'\n' || $1
+           END, updated_at = now()
+           WHERE auction_id = $2`,
+          [note, id],
         );
         return { handoffStatus: 'UPDATED', shouldRunWorkers: false };
       }

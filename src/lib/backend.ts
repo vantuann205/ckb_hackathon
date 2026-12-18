@@ -22,6 +22,7 @@ export type ApiAuction = {
   requireDeliveryConfirm?: boolean;
   handoffStatus?: 'PENDING_DELIVERY' | 'SHIPPED' | 'CONFIRMED' | 'AUTO_RELEASED' | 'DISPUTED' | string;
   shippingNote?: string | null;
+  sellerNote?: string | null;
   trackingInfo?: string | null;
   bondReleased?: boolean;
   escrowReleaseAt?: string | null;

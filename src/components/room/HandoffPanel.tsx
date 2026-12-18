@@ -14,13 +14,23 @@ interface HandoffPanelProps {
   explorerUrl: string | null;
   networkLabel: string;
   shippingInput: string;
+  sellerChatInput: string;
   trackingInput: string;
   onChainTxInput: string;
   handoffBusy: boolean;
   onShippingInput: (value: string) => void;
+  onSellerChatInput: (value: string) => void;
   onTrackingInput: (value: string) => void;
   onChainTxInputChange: (value: string) => void;
-  onHandoff: (action: 'UPDATE_SHIPPING' | 'MARK_SHIPPED' | 'CONFIRM_RECEIVED' | 'REPORT_DISPUTE' | 'VERIFY_ONCHAIN_TRANSFER') => void;
+  onHandoff: (
+    action:
+      | 'UPDATE_SHIPPING'
+      | 'UPDATE_SELLER_NOTE'
+      | 'MARK_SHIPPED'
+      | 'CONFIRM_RECEIVED'
+      | 'REPORT_DISPUTE'
+      | 'VERIFY_ONCHAIN_TRANSFER',
+  ) => void;
 }
 
 function isDigitalAsset(category: string | null | undefined) {
@@ -35,16 +45,18 @@ export function HandoffPanel({
   explorerUrl,
   networkLabel,
   shippingInput,
+  sellerChatInput,
   trackingInput,
   onChainTxInput,
   handoffBusy,
   onShippingInput,
+  onSellerChatInput,
   onTrackingInput,
   onChainTxInputChange,
   onHandoff,
 }: HandoffPanelProps) {
   const party = isSeller || isWinner;
-  const digital = isDigitalAsset(room.category) || !room.requireDeliveryConfirm;
+  const digital = isDigitalAsset(room.category);
   const status = room.handoffStatus ?? 'PENDING_DELIVERY';
   const done = ['CONFIRMED', 'VERIFIED_ONCHAIN', 'AUTO_RELEASED'].includes(status);
   const disputed = status === 'DISPUTED';
@@ -133,15 +145,21 @@ export function HandoffPanel({
             <p>{room.shippingNote}</p>
           </div>
         )}
+        {room.sellerNote && (
+          <div className="handoff-bubble is-seller">
+            <small>Seller</small>
+            <p>{room.sellerNote}</p>
+          </div>
+        )}
         {room.trackingInfo && (
           <div className="handoff-bubble is-seller">
-            <small>{digital ? 'On-chain / tracking proof' : 'Seller shipped'}</small>
+            <small>{digital ? 'On-chain proof' : 'Seller shipped'}</small>
             <p translate="no">{room.trackingInfo}</p>
           </div>
         )}
-        {!room.shippingNote && !room.trackingInfo && (
+        {!room.shippingNote && !room.sellerNote && !room.trackingInfo && (
           <div className="handoff-bubble is-system">
-            <p>No messages yet. Only you two can see this thread.</p>
+            <p>No messages yet. Seller and winner can both send here.</p>
           </div>
         )}
       </div>
@@ -191,6 +209,22 @@ export function HandoffPanel({
 
       {isSeller && !done && !disputed && (
         <div className="handoff-controls">
+          <div className="handoff-input-row">
+            <input
+              type="text"
+              placeholder="Message the winner (pickup, packing, next step)..."
+              value={sellerChatInput}
+              onChange={(e) => onSellerChatInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="studio-action-btn is-primary"
+              disabled={handoffBusy || !sellerChatInput.trim()}
+              onClick={() => onHandoff('UPDATE_SELLER_NOTE')}
+            >
+              Send
+            </button>
+          </div>
           {!digital && (
             <div className="handoff-input-row">
               <input
@@ -209,22 +243,24 @@ export function HandoffPanel({
               </button>
             </div>
           )}
-          <div className="handoff-input-row">
-            <input
-              type="text"
-              placeholder="CKB L1 transfer TxHash (0x…) for digital assets"
-              value={onChainTxInput}
-              onChange={(e) => onChainTxInputChange(e.target.value)}
-            />
-            <button
-              type="button"
-              className="studio-action-btn is-primary"
-              disabled={handoffBusy || !/^0x[0-9a-fA-F]{64}$/.test(onChainTxInput.trim())}
-              onClick={() => onHandoff('VERIFY_ONCHAIN_TRANSFER')}
-            >
-              Verify L1 tx
-            </button>
-          </div>
+          {digital && (
+            <div className="handoff-input-row">
+              <input
+                type="text"
+                placeholder="CKB L1 transfer TxHash (0x…) to verify on-chain"
+                value={onChainTxInput}
+                onChange={(e) => onChainTxInputChange(e.target.value)}
+              />
+              <button
+                type="button"
+                className="studio-action-btn is-primary"
+                disabled={handoffBusy || !/^0x[0-9a-fA-F]{64}$/.test(onChainTxInput.trim())}
+                onClick={() => onHandoff('VERIFY_ONCHAIN_TRANSFER')}
+              >
+                Verify L1 tx
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
