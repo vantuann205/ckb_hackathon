@@ -22,6 +22,7 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { api, ckbToShannons, type ApiAuction, type ApiInvoice } from '@/lib/backend';
 import { clearDraft, readDraft, writeDraft } from '@/lib/storage';
+import { PhotoGrid } from '../PhotoGrid';
 
 const CREATE_DRAFT_KEY = 'bidlock:create-room-draft:v1';
 
@@ -29,7 +30,7 @@ type CreateRoomDraft = {
   step: number;
   title: string;
   category: RoomCategory;
-  imageUrl: string;
+  images: string[];
   assetId: string;
   description: string;
   sellerContact: string;
@@ -122,7 +123,8 @@ export function CreateRoomWizard() {
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState('Seiko Prospex Diver Automatic — Limited Box');
   const [category, setCategory] = useState<RoomCategory>('Watches & Jewelry');
-  const [imageUrl, setImageUrl] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [imageUrlInput, setImageUrlInput] = useState('');
   const [assetId, setAssetId] = useState('Serial #SPB143-8824');
   const [description, setDescription] = useState(
     'Full Box & Papers, authenticated piece ready for insured handoff after CKB L1 settlement.',
@@ -150,7 +152,9 @@ export function CreateRoomWizard() {
       if (typeof saved.step === 'number' && saved.step >= 1 && saved.step <= 4) setStep(saved.step);
       if (typeof saved.title === 'string') setTitle(saved.title);
       if (typeof saved.category === 'string') setCategory(saved.category);
-      if (typeof saved.imageUrl === 'string') setImageUrl(saved.imageUrl);
+      if (Array.isArray(saved.images)) {
+        setImages(saved.images.filter((x): x is string => typeof x === 'string').slice(0, 10));
+      }
       if (typeof saved.assetId === 'string') setAssetId(saved.assetId);
       if (typeof saved.description === 'string') setDescription(saved.description);
       if (typeof saved.sellerContact === 'string') setSellerContact(saved.sellerContact);
@@ -183,7 +187,7 @@ export function CreateRoomWizard() {
       step,
       title,
       category,
-      imageUrl,
+      images,
       assetId,
       description,
       sellerContact,
@@ -204,7 +208,7 @@ export function CreateRoomWizard() {
     step,
     title,
     category,
-    imageUrl,
+    images,
     assetId,
     description,
     sellerContact,
@@ -280,11 +284,10 @@ export function CreateRoomWizard() {
     setBusy(true); setError(null);
     try {
       const cleanDesc = description.trim() || `${category} auction for ${assetId || title}`;
-      const cleanImg = imageUrl.trim();
       const result = await api<{ auction: ApiAuction; invoice: ApiInvoice }>('/api/auctions', {
         method: 'POST', token: apiToken,
         body: { title: title.trim(), description: cleanDesc,
-          ...(cleanImg ? { imageUrl: cleanImg } : {}),
+          ...(images.length ? { images, imageUrl: images[0] } : {}),
           category, assetReference: assetId.trim() || null, communityHost, featuredPinned: featuredBoost,
           sellerContact: sellerContact.trim() || undefined,
           requireDeliveryConfirm,
@@ -505,42 +508,71 @@ export function CreateRoomWizard() {
 
                   <div className="wizard-field-block">
                     <div className="wizard-field-label">
-                      <span>Product Photo</span>
-                      <small>Upload photo or paste HTTPS link</small>
+                      <span>Product Photos ({images.length}/10)</span>
+                      <small>Upload up to 10 photos or paste HTTPS links</small>
                     </div>
                     <div className="wizard-image-picker">
                       <label className="wizard-upload-btn">
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp"
+                          multiple
+                          disabled={images.length >= 10}
                           hidden
                           onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
+                            const files = Array.from(e.target.files ?? []);
+                            e.target.value = '';
+                            if (!files.length) return;
+                            const slots = 10 - images.length;
+                            if (slots <= 0) {
+                              toast.warning('Limit Reached', 'Maximum 10 photos per auction room.');
+                              return;
+                            }
+                            const chosen = files.slice(0, slots);
                             try {
-                              const compressed = await compressImageToDataUrl(file);
-                              setImageUrl(compressed);
-                              toast.success('Photo Added', 'Compressed and attached to your auction room.');
+                              const compressed = await Promise.all(chosen.map((f) => compressImageToDataUrl(f)));
+                              setImages((prev) => [...prev, ...compressed].slice(0, 10));
+                              toast.success('Photos Added', `Added ${compressed.length} photo(s) to your room.`);
                             } catch (err) {
-                              toast.error('Image Error', err instanceof Error ? err.message : 'Could not load image');
+                              toast.error('Image Error', err instanceof Error ? err.message : 'Could not load images');
                             }
                           }}
                         />
-                        Upload Photo
+                        {images.length >= 10 ? 'Max 10 Photos' : 'Upload Photos'}
                       </label>
                       <input
                         type="text"
-                        placeholder="Or paste https://... image URL"
-                        value={imageUrl.startsWith('data:') ? '' : imageUrl}
-                        onChange={(e) => setImageUrl(e.target.value)}
+                        placeholder="Or paste https://... image URL & press Add"
+                        value={imageUrlInput}
+                        onChange={(e) => setImageUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && imageUrlInput.trim()) {
+                            e.preventDefault();
+                            if (images.length >= 10) return;
+                            setImages((prev) => [...prev, imageUrlInput.trim()].slice(0, 10));
+                            setImageUrlInput('');
+                          }
+                        }}
                       />
-                      {imageUrl && (
+                      {imageUrlInput.trim() && images.length < 10 && (
+                        <button
+                          type="button"
+                          className="studio-action-btn is-primary"
+                          onClick={() => {
+                            setImages((prev) => [...prev, imageUrlInput.trim()].slice(0, 10));
+                            setImageUrlInput('');
+                          }}
+                        >
+                          Add URL
+                        </button>
+                      )}
+                      {images.length > 0 && (
                         <button
                           type="button"
                           className="studio-action-btn is-danger"
-                          onClick={() => setImageUrl('')}
+                          onClick={() => setImages([])}
                         >
-                          Remove
+                          Clear All
                         </button>
                       )}
                     </div>
@@ -908,11 +940,13 @@ export function CreateRoomWizard() {
 
         <aside className="wizard-preview-card" data-reveal>
           <span className="section-kicker">Live Room Card Preview</span>
-          {imageUrl && (
-            <div className="preview-image-box">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={imageUrl} alt={title || 'Auction item preview'} />
-            </div>
+          {images.length > 0 && (
+            <PhotoGrid
+              images={images}
+              title={title || 'Auction Item'}
+              variant="preview"
+              onRemove={(idx) => setImages((prev) => prev.filter((_, i) => i !== idx))}
+            />
           )}
           <div className="preview-badges">
             <span className="room-status-pill status-live">Draft Room</span>

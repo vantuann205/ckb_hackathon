@@ -3463,9 +3463,226 @@
   height: 176px;
 }
 
-.room-media-card {
+.room-media-wrap {
   margin-bottom: 20px;
-  max-height: 360px;
+}
+
+/* Multi-Photo Grid (3–5 tiles + "+N" overflow badge) & Lightbox */
+.photo-grid {
+  display: grid;
+  gap: 6px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.photo-grid.variant-preview {
+  margin-top: 14px;
+  height: 220px;
+}
+
+.photo-grid.variant-card {
+  height: 190px;
+}
+
+.photo-grid.variant-detail {
+  height: 340px;
+}
+
+.photo-grid.count-1 {
+  grid-template-columns: 1fr;
+}
+
+.photo-grid.count-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.photo-grid.count-3 {
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: repeat(2, 1fr);
+}
+
+.photo-grid.count-3 .photo-grid-tile:first-child {
+  grid-row: 1 / 3;
+}
+
+.photo-grid.count-4 {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+}
+
+.photo-grid.count-5 {
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: 1.25fr 1fr;
+}
+
+.photo-grid.count-5 .photo-grid-tile:nth-child(1),
+.photo-grid.count-5 .photo-grid-tile:nth-child(2) {
+  grid-column: span 3;
+}
+
+.photo-grid.count-5 .photo-grid-tile:nth-child(3),
+.photo-grid.count-5 .photo-grid-tile:nth-child(4),
+.photo-grid.count-5 .photo-grid-tile:nth-child(5) {
+  grid-column: span 2;
+}
+
+.photo-grid-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper-light);
+}
+
+.photo-grid-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.photo-grid-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 220ms ease;
+}
+
+.photo-grid-btn:hover img {
+  transform: scale(1.03);
+}
+
+.photo-grid-more {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 16, 22, 0.58);
+  color: #ffffff;
+  font-family: var(--font-serif);
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  backdrop-filter: blur(2px);
+}
+
+.photo-grid-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(17, 16, 22, 0.72);
+  color: #ffffff;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.photo-lightbox-backdrop {
+  z-index: 1200;
+}
+
+.photo-lightbox-card {
+  width: min(920px, 94vw);
+  max-height: 90vh;
+  padding: 20px;
+  border-radius: var(--radius);
+  background: var(--paper-light);
+  border: 1px solid var(--line-strong);
+  display: grid;
+  gap: 14px;
+}
+
+.photo-lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.photo-lightbox-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: min(62vh, 520px);
+  border-radius: 12px;
+  background: #0d0d11;
+  overflow: hidden;
+}
+
+.photo-lightbox-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.photo-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(17, 16, 22, 0.72);
+  color: #ffffff;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.photo-lightbox-nav.is-prev {
+  left: 12px;
+}
+
+.photo-lightbox-nav.is-next {
+  right: 12px;
+}
+
+.photo-lightbox-thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.photo-lightbox-thumb {
+  width: 64px;
+  height: 48px;
+  flex: none;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: var(--paper);
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+.photo-lightbox-thumb.is-active {
+  border-color: var(--teal);
+  opacity: 1;
+}
+
+.photo-lightbox-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .preview-image-box img,

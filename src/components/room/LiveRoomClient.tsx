@@ -7,6 +7,7 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { AlertBanner } from '../AlertBanner';
 import { L2FundingPromptModal } from '../L2FundingPromptModal';
+import { PhotoGrid, resolveAuctionImages } from '../PhotoGrid';
 import { explorerAddressUrl, explorerTxUrl } from '@/lib/network';
 import { Icon } from '../Icon';
 import {
@@ -600,12 +601,14 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
 
       <div className="room-detail-grid">
         <div className="room-detail-left">
-          {room.imageUrl && (
-            <div className="room-media-card">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={room.imageUrl} alt={room.title} />
-            </div>
-          )}
+          {(() => {
+            const roomImages = resolveAuctionImages(room.imageUrl, room.images);
+            return roomImages.length > 0 ? (
+              <div className="room-media-wrap">
+                <PhotoGrid images={roomImages} title={room.title} variant="detail" />
+              </div>
+            ) : null;
+          })()}
           <div className="bid-console-card">
             <div className="bid-console-top">
               <div>

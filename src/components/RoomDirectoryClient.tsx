@@ -9,6 +9,7 @@ import { AlertBanner } from './AlertBanner';
 import { useToast } from './ToastContext';
 import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
 import { readDraft, writeDraft } from '@/lib/storage';
+import { PhotoGrid, resolveAuctionImages } from './PhotoGrid';
 
 const ROOM_FILTERS_KEY = 'bidlock:rooms-filters:v1';
 
@@ -296,16 +297,15 @@ export function RoomDirectoryClient() {
           const isPumpNew = freshRoomIds.includes(room.id);
           const isPumpBid = bumpedRoomIds.includes(room.id);
 
+          const roomImages = resolveAuctionImages(room.imageUrl, room.images);
+
           return (
             <article
               key={room.id}
               className={`directory-card accent-teal${isPumpNew ? ' is-pump-new' : ''}${isPumpBid ? ' is-pump-bid' : ''}`}
             >
-              {room.imageUrl && (
-                <div className="directory-card-thumb">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={room.imageUrl} alt={room.title} />
-                </div>
+              {roomImages.length > 0 && (
+                <PhotoGrid images={roomImages} title={room.title} variant="card" />
               )}
               <div className="directory-card-top">
                 <span className={`room-status-pill status-${pillClass}`}>
