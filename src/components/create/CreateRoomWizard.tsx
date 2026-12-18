@@ -14,6 +14,7 @@ import {
   formatUsd,
   parseNumericInput,
   sanitizeNumericInput,
+  shortenHash,
 } from '@/utils/format';
 import { Icon } from '../Icon';
 import { AlertBanner } from '../AlertBanner';
@@ -865,9 +866,12 @@ export function CreateRoomWizard() {
                       }}
                     />
                   )}
-                  <div className="sheet-hash-box">
-                    {bondInvoice?.paymentRequest ?? 'Create the room to generate a Fiber hold invoice.'}
-                  </div>
+                  {bondInvoice ? (
+                    <div className="sheet-hash-box" translate="no">
+                      Seller Bond: <strong>{formatCkb(sellerBondCkb)}</strong> · Hold Hash: {shortenHash(bondInvoice.paymentHash)} · Expires{' '}
+                      {new Date(bondInvoice.paymentDeadlineAt).toLocaleTimeString()}
+                    </div>
+                  ) : null}
                   {bondInvoice && (
                     <div className="fiber-payment-stack" translate="no">
                       {!hasReadyLiquidity && (

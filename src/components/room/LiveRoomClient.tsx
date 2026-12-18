@@ -904,11 +904,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   </button>
                 </div>
                 <p className="sheet-desc">
-                  Pay this conditional L2 invoice before {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()} using your In-Browser{' '}
-                  <code>fiber-wasm</code> node (0 L1 gas).
+                  Lock <strong>{formatCkb(requiredBidOrPendingCkb)}</strong> via Fiber L2 Hold Invoice before{' '}
+                  {new Date(invoice.paymentDeadlineAt).toLocaleTimeString()} (0 L1 gas).
                 </p>
                 <div className="sheet-hash-box" translate="no">
-                  {invoice.paymentRequest}
+                  Hold Hash: {shortenHash(invoice.paymentHash)} · Invoice: {shortenHash(invoice.paymentRequest)}
                 </div>
                 {!hasBidLiquidity && (
                   <div className="fiber-setup-box dark-surface" translate="no">
