@@ -77,6 +77,9 @@ function explainFiberPaymentError(error: unknown): string {
   if (/insufficient balance|failed to build route/i.test(text)) {
     return 'Fiber could not build a payment route. Reduce the amount, wait for CHANNEL_READY, or wait for holds to cancel.';
   }
+  if (/ACCEPTED|still settling/i.test(text)) {
+    return 'Withdraw reached Fiber (ACCEPTED). The L1 credit lands when the invoice becomes Paid — tap Sync Balances. Do not send the same amount again.';
+  }
   return text;
 }
 
@@ -496,11 +499,32 @@ export function FiberBrowserNodeProvider({
               body: { amountShannons: chunk.toString() },
             });
             await fiber.sendPayment({ invoice: req.paymentRequest });
-            const done = await api<{ status: string; txHash: string }>('/api/wallet/withdraw/complete', {
-              method: 'POST',
-              token: authToken,
-              body: { paymentHash: req.paymentHash },
-            });
+            setBusyAction('Fiber received withdraw — waiting for Paid then L1 payout...');
+            let done: { status: string; txHash: string } | null = null;
+            let lastCompleteError: unknown = null;
+            for (let i = 0; i < 4; i += 1) {
+              try {
+                done = await api<{ status: string; txHash: string }>('/api/wallet/withdraw/complete', {
+                  method: 'POST',
+                  token: authToken,
+                  body: { paymentHash: req.paymentHash },
+                });
+                lastCompleteError = null;
+                break;
+              } catch (error) {
+                lastCompleteError = error;
+                const msg = fiberErrorText(error);
+                if (!/ACCEPTED|not paid yet|still settling/i.test(msg) || i === 3) {
+                  throw error;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+              }
+            }
+            if (!done) {
+              throw lastCompleteError instanceof Error
+                ? lastCompleteError
+                : new Error(explainFiberPaymentError(lastCompleteError));
+            }
             lastTx = done.txHash;
             paid += chunk;
             remaining -= chunk;

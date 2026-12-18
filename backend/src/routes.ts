@@ -1156,18 +1156,20 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           live = null;
         }
         const ageMs = Date.now() - new Date(String(row.created_at)).getTime();
-        if (live === 'SETTLED') {
-          try {
-            await payoutSettledWithdraw(uid, hash);
-          } catch {
-            /* Leave PENDING so the next overview can retry L1 payout. */
+        if (live === 'SETTLED' || live === 'ACCEPTED') {
+          if (live === 'SETTLED') {
+            try {
+              await payoutSettledWithdraw(uid, hash);
+            } catch {
+              /* Leave PENDING so the next overview can retry L1 payout. */
+            }
           }
           return;
         }
         if (
           live === 'EXPIRED' ||
           live === 'CANCELLED' ||
-          ((live === 'OPEN' || live === 'ACCEPTED' || !live) && ageMs > 4 * 60_000)
+          ((live === 'OPEN' || !live) && ageMs > 4 * 60_000)
         ) {
           await pool.query(
             `UPDATE wallet_transfers SET status = 'FAILED' WHERE id = $1 AND status IN ('PENDING', 'PROCESSING') AND tx_hash IS NULL`,
@@ -1423,8 +1425,18 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const body = z.object({ paymentHash: z.string().regex(/^(0x)?[a-fA-F0-9]{64}$/) }).parse(request.body);
     const cleanHash = body.paymentHash.replace(/^0x/i, '').toLowerCase();
 
-    const liveStatus = await holdAdapter.getInvoiceStatus(cleanHash);
+    let liveStatus = await holdAdapter.getInvoiceStatus(cleanHash);
+    for (let i = 0; i < 20 && (liveStatus === 'ACCEPTED' || liveStatus === 'OPEN'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      liveStatus = await holdAdapter.getInvoiceStatus(cleanHash);
+    }
     if (liveStatus !== 'SETTLED') {
+      if (liveStatus === 'ACCEPTED') {
+        throw new ApiError(
+          409,
+          'Fiber received the withdraw (ACCEPTED) and is still settling to Paid. Wait a few seconds and Sync Balances — do not pay again.',
+        );
+      }
       throw new ApiError(409, `L2 withdraw invoice not paid yet (status: ${liveStatus ?? 'OPEN'}).`);
     }
 
