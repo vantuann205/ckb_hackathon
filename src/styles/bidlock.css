@@ -196,9 +196,15 @@
 .wallet-addr-row {
   margin-top: 5px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+}
+
+.wallet-addr-row .wallet-copy-btn {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .wallet-addr-link {
@@ -365,7 +371,11 @@
 .wallet-brand-mark {
   display: block;
   flex: none;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  overflow: hidden;
 }
 
 .wallet-connected-box {
@@ -1010,7 +1020,8 @@
   align-items: start;
 }
 
-.room-detail-left {
+.room-detail-left,
+.room-detail-right {
   display: grid;
   gap: 24px;
 }
@@ -3788,13 +3799,68 @@
 }
 
 .handoff-escrow-box {
-  margin-top: 18px;
   padding: 18px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   border: 1px solid var(--line-strong);
-  background: var(--paper);
+  background: var(--paper-light);
+  box-shadow: var(--shadow);
   display: grid;
   gap: 14px;
+}
+
+.handoff-public-note {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.handoff-thread {
+  display: grid;
+  gap: 8px;
+}
+
+.handoff-bubble {
+  max-width: 92%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.handoff-bubble small {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.handoff-bubble p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.handoff-bubble.is-seller {
+  justify-self: start;
+  border-bottom-left-radius: 5px;
+}
+
+.handoff-bubble.is-buyer {
+  justify-self: end;
+  background: color-mix(in srgb, var(--teal) 12%, var(--paper-light));
+  border-color: color-mix(in srgb, var(--teal) 28%, transparent);
+  border-bottom-right-radius: 5px;
+}
+
+.handoff-bubble.is-system {
+  justify-self: stretch;
+  max-width: none;
+  background: var(--paper);
+  color: var(--muted);
 }
 
 .handoff-head {

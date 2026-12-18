@@ -13,13 +13,19 @@ export function parseAmount(value: string): bigint {
   return amount;
 }
 
-export async function userId(request: FastifyRequest): Promise<string> {
+export async function optionalUserId(request: FastifyRequest): Promise<string | null> {
   try {
     const payload = await request.jwtVerify<{ sub: string }>();
     return payload.sub;
   } catch {
-    throw new ApiError(401, 'Authentication required');
+    return null;
   }
+}
+
+export async function userId(request: FastifyRequest): Promise<string> {
+  const id = await optionalUserId(request);
+  if (!id) throw new ApiError(401, 'Authentication required');
+  return id;
 }
 
 export function encryptPreimage(preimage: Buffer, encryptionKey: Buffer) {

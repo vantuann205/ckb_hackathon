@@ -17,6 +17,7 @@ interface WalletModalProps {
   isOpen: boolean;
   connectedAddress: string | null;
   connectedProvider: string | null;
+  connectedWalletIcon?: string | null;
   authenticated: boolean;
   authError: string | null;
   signingIn: boolean;
@@ -42,6 +43,7 @@ export function WalletModal({
   isOpen,
   connectedAddress,
   connectedProvider,
+  connectedWalletIcon,
   authenticated,
   authError,
   signingIn,
@@ -205,7 +207,7 @@ export function WalletModal({
         <div className="wallet-modal-head">
           {connectedAddress ? (
             <div className="wallet-head-identity">
-              <WalletBrandMark name={connectedProvider} size={44} />
+              <WalletBrandMark name={connectedProvider} iconUrl={connectedWalletIcon} size={44} />
               <div>
                 <span className="section-kicker">
                   {authenticated ? 'Connected · Verified' : signingIn ? 'Waiting for signature' : 'Signature required'}

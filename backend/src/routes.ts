@@ -5,7 +5,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { ccc } from '@ckb-ccc/core';
 import { transaction } from './db/pool.js';
 import { RoomEvents } from './events.js';
-import { amountSchema, ApiError, deriveWsMultiaddr, parseAmount, pubkeyToPeerId, userId } from './utils.js';
+import { amountSchema, ApiError, deriveWsMultiaddr, optionalUserId, parseAmount, pubkeyToPeerId, userId } from './utils.js';
 import { createRateLimiter } from './rateLimit.js';
 import type { IHoldInvoiceAdapter, ISettlementAdapter } from './adapters/interfaces.js';
 
@@ -500,6 +500,10 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       const winBid = await pool.query<Row>('SELECT bidder_id FROM bids WHERE id = $1', [row.highest_bid_id]);
       winnerId = winBid.rows[0]?.bidder_id ? String(winBid.rows[0].bidder_id) : null;
     }
+    const viewerId = await optionalUserId(request);
+    const isHandoffParty = Boolean(viewerId && (viewerId === String(row.seller_id) || (winnerId && viewerId === winnerId)));
+    const trackingRaw = row.tracking_info ? String(row.tracking_info) : null;
+    const publicOnchainProof = trackingRaw && /^0x[0-9a-fA-F]{64}$/.test(trackingRaw) ? trackingRaw : null;
     const [bids, topBids, history] = await Promise.all([
       pool.query<Row>('SELECT * FROM bids WHERE auction_id = $1 ORDER BY created_at DESC LIMIT 50', [id]),
       pool.query<Row>(`SELECT * FROM bids WHERE auction_id = $1 AND status IN
@@ -512,11 +516,11 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         ...auctionJson(row),
         sellerWalletAddress: row.seller_wallet_address ? String(row.seller_wallet_address) : null,
         winnerId,
-        sellerContact: row.seller_contact ? String(row.seller_contact) : null,
+        sellerContact: isHandoffParty && row.seller_contact ? String(row.seller_contact) : null,
         requireDeliveryConfirm: Boolean(row.require_delivery_confirm),
         handoffStatus: row.handoff_status ? String(row.handoff_status) : 'PENDING_DELIVERY',
-        shippingNote: row.shipping_note ? String(row.shipping_note) : null,
-        trackingInfo: row.tracking_info ? String(row.tracking_info) : null,
+        shippingNote: isHandoffParty && row.shipping_note ? String(row.shipping_note) : null,
+        trackingInfo: isHandoffParty ? trackingRaw : publicOnchainProof,
         bondReleased: Boolean(row.bond_released),
         escrowReleaseAt: row.escrow_release_at ? String(row.escrow_release_at) : null,
       },

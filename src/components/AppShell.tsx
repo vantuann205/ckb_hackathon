@@ -80,6 +80,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const [walletModalOptions, setWalletModalOptions] = useState<WalletModalOpenOptions | null>(null);
   const [connectedAddress, setConnectedAddress] = useState<string | null>(null);
   const [connectedProvider, setConnectedProvider] = useState<string | null>(null);
+  const [connectedWalletIcon, setConnectedWalletIcon] = useState<string | null>(null);
   const [apiToken, setApiToken] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [walletMode, setWalletMode] = useState<'real' | null>(null);
@@ -94,13 +95,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     try {
       const raw = sessionStorage.getItem(SESSION_KEY);
       if (!raw) return;
-      const saved = JSON.parse(raw) as { address?: string; provider?: string; token?: string };
+      const saved = JSON.parse(raw) as { address?: string; provider?: string; token?: string; icon?: string };
       if (!saved.address || !saved.token || isJwtExpired(saved.token)) {
         sessionStorage.removeItem(SESSION_KEY);
         return;
       }
       setConnectedAddress(saved.address);
       setConnectedProvider(saved.provider ?? 'CKB wallet');
+      setConnectedWalletIcon(saved.icon ?? null);
       setApiToken(saved.token);
       attemptedAddress.current = saved.address;
     } catch {
@@ -124,9 +126,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     if (!connectedAddress || !apiToken) return;
     sessionStorage.setItem(
       SESSION_KEY,
-      JSON.stringify({ address: connectedAddress, provider: connectedProvider, token: apiToken }),
+      JSON.stringify({
+        address: connectedAddress,
+        provider: connectedProvider,
+        token: apiToken,
+        icon: connectedWalletIcon,
+      }),
     );
-  }, [connectedAddress, connectedProvider, apiToken]);
+  }, [connectedAddress, connectedProvider, connectedWalletIcon, apiToken]);
 
   useEffect(() => {
     if (signer && cccIsOpen) {
@@ -143,6 +150,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         setConnectedAddress(address);
         setConnectedProvider(wallet?.name ?? 'CCC wallet');
+        const walletIcon = (wallet as { icon?: unknown } | undefined)?.icon;
+        setConnectedWalletIcon(typeof walletIcon === 'string' ? walletIcon : null);
         if (attemptedAddress.current === address && apiToken) return;
         attemptedAddress.current = address;
         setSigningIn(true);
@@ -194,6 +203,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     setWalletMode(null);
     setConnectedAddress(null);
     setConnectedProvider(null);
+    setConnectedWalletIcon(null);
     setApiToken(null);
     setAuthError(null);
     setSigningIn(false);
@@ -251,6 +261,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           isOpen={walletOpen}
           connectedAddress={connectedAddress}
           connectedProvider={connectedProvider}
+          connectedWalletIcon={connectedWalletIcon}
           authenticated={Boolean(apiToken)}
           authError={authError}
           signingIn={signingIn}

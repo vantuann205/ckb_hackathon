@@ -7,6 +7,7 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { AlertBanner } from '../AlertBanner';
 import { L2FundingPromptModal } from '../L2FundingPromptModal';
+import { HandoffPanel } from './HandoffPanel';
 import { PhotoGrid, resolveAuctionImages } from '../PhotoGrid';
 import { explorerAddressUrl, explorerTxUrl } from '@/lib/network';
 import { Icon } from '../Icon';
@@ -148,7 +149,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const result = await api<Detail>(`/api/auctions/${auctionId}`);
+      const result = await api<Detail>(`/api/auctions/${auctionId}`, { token: apiToken });
       if (initialRoomLoadRef.current) {
         const incomingVisible = result.bids.filter((b) => b.status !== 'EXPIRED');
         const added = incomingVisible
@@ -192,7 +193,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load room');
     }
-  }, [auctionId]);
+  }, [auctionId, apiToken]);
 
   useEffect(() => {
     void load();
@@ -553,7 +554,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     </a>
                   </span>
                 )}
-                {room.sellerContact && (
+                {room.sellerContact && (isSeller || isWinner) && (
                   <span>
                     Contact: <strong>{room.sellerContact}</strong>
                   </span>
@@ -802,140 +803,6 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               </div>
             )}
 
-            {(room.status === 'SETTLING' || room.status === 'SETTLED' || room.status === 'DISPUTED') && room.highestBidId && (
-              <div className="handoff-escrow-box">
-                <div className="handoff-head">
-                  <strong>Physical Handoff &amp; Delivery Confirmation</strong>
-                  <span
-                    className={`room-status-pill ${
-                      room.handoffStatus === 'CONFIRMED' ||
-                      room.handoffStatus === 'VERIFIED_ONCHAIN' ||
-                      room.handoffStatus === 'AUTO_RELEASED'
-                        ? 'status-live'
-                        : room.handoffStatus === 'DISPUTED'
-                          ? 'status-disputed'
-                          : 'status-awaiting_bond'
-                    }`}
-                  >
-                    {(room.handoffStatus ?? 'PENDING_DELIVERY').replaceAll('_', ' ')}
-                  </span>
-                </div>
-
-                <div className="handoff-meta-grid">
-                  <div>
-                    <small>Seller Contact</small>
-                    <strong>{room.sellerContact || 'Use Seller Wallet / Community Host'}</strong>
-                  </div>
-                  <div>
-                    <small>Seller Bond ({formatCkb(bondCkb)})</small>
-                    <strong>
-                      {room.bondReleased || !room.requireDeliveryConfirm
-                        ? 'Released to Seller'
-                        : room.handoffStatus === 'DISPUTED'
-                          ? 'Locked (Disputed)'
-                          : 'Held until Buyer Confirms Receipt'}
-                    </strong>
-                  </div>
-                  {room.trackingInfo && (
-                    <div>
-                      <small>Tracking / Handoff Proof</small>
-                      <strong>{room.trackingInfo}</strong>
-                    </div>
-                  )}
-                  {room.shippingNote && (isSeller || isWinner) && (
-                    <div>
-                      <small>Buyer Delivery Contact</small>
-                      <strong>{room.shippingNote}</strong>
-                    </div>
-                  )}
-                </div>
-
-                {isWinner &&
-                  room.handoffStatus !== 'CONFIRMED' &&
-                  room.handoffStatus !== 'VERIFIED_ONCHAIN' &&
-                  room.handoffStatus !== 'AUTO_RELEASED' &&
-                  room.handoffStatus !== 'DISPUTED' && (
-                  <div className="handoff-controls">
-                    <div className="handoff-input-row">
-                      <input
-                        type="text"
-                        placeholder="Send delivery address / Telegram / Discord to seller..."
-                        value={shippingInput}
-                        onChange={(e) => setShippingInput(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="studio-action-btn is-primary"
-                        disabled={handoffBusy || !shippingInput.trim()}
-                        onClick={() => void handleHandoff('UPDATE_SHIPPING')}
-                      >
-                        Send Contact
-                      </button>
-                    </div>
-                    <div className="settled-explorer-row">
-                      <button
-                        type="button"
-                        className="button button-primary"
-                        disabled={handoffBusy}
-                        onClick={() => void handleHandoff('CONFIRM_RECEIVED')}
-                      >
-                        {handoffBusy
-                          ? 'Releasing...'
-                          : room.requireDeliveryConfirm && room.status === 'SETTLING'
-                            ? 'Confirm Received & Release L1 Payout'
-                            : 'Confirm Received & Release Bond'}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-danger-ghost"
-                        disabled={handoffBusy}
-                        onClick={() => void handleHandoff('REPORT_DISPUTE')}
-                      >
-                        Report Dispute
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {isSeller && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'VERIFIED_ONCHAIN' && room.handoffStatus !== 'AUTO_RELEASED' && room.handoffStatus !== 'DISPUTED' && (
-                  <div className="handoff-controls">
-                    <div className="handoff-input-row">
-                      <input
-                        type="text"
-                        placeholder="Enter tracking number or delivery link..."
-                        value={trackingInput}
-                        onChange={(e) => setTrackingInput(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="studio-action-btn is-primary"
-                        disabled={handoffBusy || !trackingInput.trim()}
-                        onClick={() => void handleHandoff('MARK_SHIPPED')}
-                      >
-                        Mark Shipped
-                      </button>
-                    </div>
-                    <div className="handoff-input-row">
-                      <input
-                        type="text"
-                        placeholder="On-chain CKB L1 transfer TxHash (0x...) for Spore NFT / asset..."
-                        value={onChainTxInput}
-                        onChange={(e) => setOnChainTxInput(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="studio-action-btn is-primary"
-                        disabled={handoffBusy || !/^0x[0-9a-fA-F]{64}$/.test(onChainTxInput.trim())}
-                        onClick={() => void handleHandoff('VERIFY_ONCHAIN_TRANSFER')}
-                      >
-                        Verify CKB L1 Tx
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
             {invoice && (
               <div className="hold-invoice-sheet">
                 <div className="sheet-head">
@@ -1113,6 +980,24 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
         </div>
 
         <div className="room-detail-right">
+          {(room.status === 'SETTLING' || room.status === 'SETTLED' || room.status === 'DISPUTED') && room.highestBidId && (
+            <HandoffPanel
+              room={room}
+              bondCkb={bondCkb}
+              isSeller={isSeller}
+              isWinner={isWinner}
+              explorerUrl={explorerUrl}
+              networkLabel={networkLabel}
+              shippingInput={shippingInput}
+              trackingInput={trackingInput}
+              onChainTxInput={onChainTxInput}
+              handoffBusy={handoffBusy}
+              onShippingInput={setShippingInput}
+              onTrackingInput={setTrackingInput}
+              onChainTxInputChange={setOnChainTxInput}
+              onHandoff={(action) => void handleHandoff(action)}
+            />
+          )}
           {(() => {
             const visibleBids = detail.bids.filter((b) => b.status !== 'EXPIRED');
             const expiredCount = detail.bids.length - visibleBids.length;
