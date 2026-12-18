@@ -255,6 +255,9 @@ export function CreateRoomWizard() {
     bondInvoice,
   ]);
 
+  const isPhysicalCategory = (REAL_WORLD_CATEGORIES as readonly string[]).includes(category);
+  const effectiveRequireDeliveryConfirm = isPhysicalCategory ? true : requireDeliveryConfirm;
+
   const reserveCkb = parseNumericInput(reserveInput, 0);
   const minIncrementCkb = parseNumericInput(minIncrementInput, 0);
   const bondDepositCkb = parseNumericInput(bondDepositInput, 0);
@@ -356,7 +359,7 @@ export function CreateRoomWizard() {
           sellerDiscord: sellerDiscord.trim(),
           sellerEmail: sellerEmail.trim(),
           sellerContact: `Telegram: ${sellerTelegram.trim()} · Discord: ${sellerDiscord.trim()} · Email: ${sellerEmail.trim()}`,
-          requireDeliveryConfirm,
+          requireDeliveryConfirm: effectiveRequireDeliveryConfirm,
           reserveAmountShannons: ckbToShannons(reserveCkb),
           minIncrementShannons: ckbToShannons(minIncrementCkb),
           durationSeconds },
@@ -691,12 +694,20 @@ export function CreateRoomWizard() {
                   <label className="wizard-checkbox-row">
                     <input
                       type="checkbox"
-                      checked={requireDeliveryConfirm}
+                      checked={effectiveRequireDeliveryConfirm}
+                      disabled={isPhysicalCategory}
                       onChange={(e) => setRequireDeliveryConfirm(e.target.checked)}
                     />
                     <div>
-                      <strong>Escrow Seller Bond until Buyer Confirms Delivery</strong>
-                      <small>Recommended for physical goods. Bond stays locked after auction close until the winner confirms receipt.</small>
+                      <strong>
+                        Escrow Seller Bond until Buyer Confirms Delivery
+                        {isPhysicalCategory ? ' (Required)' : ''}
+                      </strong>
+                      <small>
+                        {isPhysicalCategory
+                          ? 'Mandatory for physical goods. Funds & Seller Bond stay in 7-day CKB L1 Escrow until the winner confirms receipt.'
+                          : 'Optional for digital goods. Unchecked uses 24h Fiber L2 Hold + on-chain transfer verify.'}
+                      </small>
                     </div>
                   </label>
 
