@@ -81,7 +81,6 @@ export function FundsClient() {
   const [withdrawInput, setWithdrawInput] = useState('');
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'TRANSFERS' | 'LOCKS'>('ALL');
-  const [refreshing, setRefreshing] = useState(false);
 
   const depositCkb = parseNumericInput(depositInput, 0);
   const withdrawCkb = parseNumericInput(withdrawInput, 0);
@@ -207,22 +206,6 @@ export function FundsClient() {
         </div>
         <div className="funds-head-actions">
           <p>Deposit from Layer 1, withdraw available excess L2 anytime, and track every lock and transfer live.</p>
-          {connectedAddress && (
-            <button
-              type="button"
-              className="button button-ghost"
-              disabled={refreshing}
-              onClick={async () => {
-                setRefreshing(true);
-                await Promise.all([refresh(), loadOverview()]);
-                setRefreshing(false);
-                toast.info('Synced', 'Updated L1, Fiber L2, and lock balances.');
-              }}
-            >
-              <Icon name="refresh" size={16} />
-              {refreshing ? 'Syncing...' : 'Sync Balances'}
-            </button>
-          )}
         </div>
       </div>
 
