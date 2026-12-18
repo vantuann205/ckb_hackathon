@@ -293,7 +293,7 @@ export function FundsClient() {
                     ))}
                   </div>
                 ) : (
-                  <p className="funds-empty-note">No active bid holds. Outbid funds return to Spendable L2 in under 1s.</p>
+                  <p className="funds-empty-note">No active bid holds.</p>
                 )}
               </div>
 
@@ -322,7 +322,7 @@ export function FundsClient() {
                     ))}
                   </div>
                 ) : (
-                  <p className="funds-empty-note">No active Seller Bonds locked. Bonds release 100% on room close or cancel.</p>
+                  <p className="funds-empty-note">No active Seller Bonds locked.</p>
                 )}
               </div>
             </div>
@@ -489,10 +489,7 @@ export function FundsClient() {
 
           <div className="dashboard-table-card">
             <div className="panel-head-row">
-              <div>
-                <h2>L1 &amp; L2 Activity History</h2>
-                <small className="funds-sub-hint">Auto-updates live when on-chain transactions confirm</small>
-              </div>
+              <h2>L1 &amp; L2 Activity History</h2>
               {overview && overview.history.length > 0 && (
                 <button
                   type="button"

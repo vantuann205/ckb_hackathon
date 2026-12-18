@@ -528,7 +528,6 @@ export function CreateRoomWizard() {
                   <div className="wizard-field-block">
                     <div className="wizard-field-label">
                       <span>Product Photos ({images.length}/10)</span>
-                      <small>Select or drag &amp; drop up to 10 photos</small>
                     </div>
                     <div
                       className={`wizard-image-dropzone${dragOver ? ' is-drag-over' : ''}`}
@@ -597,9 +596,6 @@ export function CreateRoomWizard() {
                           </button>
                         )}
                       </div>
-                      <small className="wizard-drop-hint">
-                        Hold Ctrl / Shift to select multiple files at once, or drag &amp; drop up to 10 images here.
-                      </small>
                     </div>
                   </div>
 
