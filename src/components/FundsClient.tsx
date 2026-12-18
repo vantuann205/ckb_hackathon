@@ -33,7 +33,7 @@ type WalletHistoryItem = {
   subtitle: string;
   l1DeltaShannons: string;
   l2DeltaShannons: string;
-  status: 'PENDING' | 'CONFIRMED';
+  status: 'PENDING' | 'CONFIRMED' | 'FAILED';
   txHash: string | null;
   channelId: string | null;
   auctionId: string | null;
@@ -413,7 +413,9 @@ export function FundsClient() {
                 </button>
               </div>
               <p className="funds-empty-note">
-                Pays Fiber L2 to your L1 wallet. One payment cannot exceed a single channel&apos;s outbound liquidity — BidLock splits across channels. Holds and bonds stay locked. Minimum 100 CKB.
+                {maxWithdrawableCkb < 100
+                  ? `Only ${formatCkb(maxWithdrawableCkb)} is free on Fiber. CKB L1 needs 100 CKB per cell, so instant withdraw is disabled. The ${formatCkb(lockedInBondsCkb + lockedInBidsCkb)} lock stays until the room ends — then Close Channel to return leftover + bond + reserve to L1.`
+                  : 'Pays Fiber L2 to your L1 wallet. Holds and bonds stay locked. Minimum 100 CKB.'}
               </p>
               <button
                 type="button"
@@ -421,15 +423,18 @@ export function FundsClient() {
                 disabled={
                   nodeState !== 'ready' ||
                   Boolean(busyAction) ||
+                  maxWithdrawableCkb < 100 ||
                   withdrawCkb < 100 ||
                   withdrawCkb > maxWithdrawableCkb
                 }
                 onClick={() => void handleWithdraw()}
               >
                 {busyAction ??
-                  (withdrawCkb >= 100
-                    ? `Withdraw ${formatCkb(withdrawCkb)} to L1`
-                    : 'Enter amount (min 100 CKB)')}
+                  (maxWithdrawableCkb < 100
+                    ? `Need 100 CKB free (only ${formatCkb(maxWithdrawableCkb)})`
+                    : withdrawCkb >= 100
+                      ? `Withdraw ${formatCkb(withdrawCkb)} to L1`
+                      : 'Enter amount (min 100 CKB)')}
               </button>
             </div>
           </div>
@@ -462,12 +467,13 @@ export function FundsClient() {
                 {readyChannels.map((ch) => {
                   const localCkb = Number(BigInt(ch.local_balance || '0x0')) / 100_000_000;
                   const pendingOutCkb = Number(BigInt(ch.offered_tlc_balance || '0x0')) / 100_000_000;
+                  const spendableCkb = Math.max(0, localCkb - pendingOutCkb);
                   return (
                     <div key={ch.channel_id} className="channel-row">
                       <div>
                         <small>Ready Channel ({shortenHash(ch.channel_id, 8, 6)})</small>
                         <strong>
-                          {formatCkb(localCkb)} available
+                          {formatCkb(spendableCkb)} withdrawable
                           {pendingOutCkb > 0 ? ` / ${formatCkb(pendingOutCkb)} locked` : ''}
                         </strong>
                       </div>
@@ -477,12 +483,12 @@ export function FundsClient() {
                         disabled={Boolean(busyAction) || pendingOutCkb > 0}
                         title={
                           pendingOutCkb > 0
-                            ? 'Use Withdraw L2 to Layer 1 above to withdraw your excess while holds are active'
+                            ? 'Close is disabled while a bid or seller bond is locked. After the room ends, Close Channel returns leftover + lock + reserve to L1.'
                             : 'Close entire channel and return all capacity + reserve to L1'
                         }
                         onClick={() => void handleCloseChannel(ch.channel_id)}
                       >
-                        {pendingOutCkb > 0 ? `Channel Locked (${formatCkb(pendingOutCkb)})` : 'Close Channel to L1'}
+                        {pendingOutCkb > 0 ? `Bond locked (${formatCkb(pendingOutCkb)})` : 'Close Channel to L1'}
                       </button>
                     </div>
                   );

@@ -187,6 +187,52 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     return walletTablePromise;
   };
 
+  const payoutSettledWithdraw = async (uid: string, paymentHash: string) => {
+    if (!settlementAdapter?.sendL1Transfer) {
+      throw new ApiError(503, 'CKB L1 settlement adapter is not configured');
+    }
+    const cleanHash = paymentHash.replace(/^0x/i, '').toLowerCase();
+    const row = await transaction(pool, async (client) => {
+      const found = await client.query<Row>(
+        `SELECT wt.*, u.wallet_address
+         FROM wallet_transfers wt
+         JOIN users u ON u.id = wt.user_id
+         WHERE wt.payment_hash = $1 AND wt.user_id = $2 AND wt.direction = 'WITHDRAW'
+         FOR UPDATE OF wt`,
+        [cleanHash, uid],
+      );
+      if (!found.rowCount) throw new ApiError(404, 'Withdraw request not found');
+      const wt = found.rows[0];
+      if (wt.status === 'CONFIRMED' && wt.tx_hash) {
+        return { alreadyDone: true, txHash: String(wt.tx_hash), amountShannons: String(wt.amount_shannons) };
+      }
+      if (wt.status === 'PROCESSING') {
+        throw new ApiError(409, 'Withdraw payout already in progress');
+      }
+      await client.query(`UPDATE wallet_transfers SET status = 'PROCESSING' WHERE id = $1`, [wt.id]);
+      return {
+        alreadyDone: false,
+        id: String(wt.id),
+        walletAddress: String(wt.wallet_address),
+        amountShannons: String(wt.amount_shannons),
+      };
+    });
+    if (row.alreadyDone) {
+      return { status: 'CONFIRMED' as const, txHash: row.txHash, amountShannons: row.amountShannons };
+    }
+    try {
+      const { txHash } = await settlementAdapter.sendL1Transfer(row.walletAddress!, BigInt(row.amountShannons));
+      await pool.query(
+        `UPDATE wallet_transfers SET status = 'CONFIRMED', tx_hash = $1, confirmed_at = now() WHERE id = $2`,
+        [txHash, row.id],
+      );
+      return { status: 'CONFIRMED' as const, txHash, amountShannons: row.amountShannons };
+    } catch (err) {
+      await pool.query(`UPDATE wallet_transfers SET status = 'PENDING' WHERE id = $1`, [row.id]);
+      throw new ApiError(502, err instanceof Error ? err.message : 'L1 withdraw transfer failed');
+    }
+  };
+
   const verifyCkbTransferToAddress = async (
     txHash: string,
     recipientAddress: string,
@@ -1090,6 +1136,47 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       }),
     );
 
+    const pendingWithdraws = await pool.query<Row>(
+      `SELECT id, payment_hash, created_at FROM wallet_transfers
+       WHERE user_id = $1 AND direction = 'WITHDRAW' AND status IN ('PENDING', 'PROCESSING') AND tx_hash IS NULL
+       ORDER BY created_at DESC LIMIT 20`,
+      [uid],
+    );
+    await Promise.all(
+      pendingWithdraws.rows.map(async (row) => {
+        const hash = row.payment_hash ? String(row.payment_hash).replace(/^0x/i, '').toLowerCase() : '';
+        if (!hash) {
+          await pool.query(`UPDATE wallet_transfers SET status = 'FAILED' WHERE id = $1 AND tx_hash IS NULL`, [row.id]);
+          return;
+        }
+        let live: string | null = null;
+        try {
+          live = await holdAdapter.getInvoiceStatus(hash);
+        } catch {
+          live = null;
+        }
+        const ageMs = Date.now() - new Date(String(row.created_at)).getTime();
+        if (live === 'SETTLED') {
+          try {
+            await payoutSettledWithdraw(uid, hash);
+          } catch {
+            /* Leave PENDING so the next overview can retry L1 payout. */
+          }
+          return;
+        }
+        if (
+          live === 'EXPIRED' ||
+          live === 'CANCELLED' ||
+          ((live === 'OPEN' || live === 'ACCEPTED' || !live) && ageMs > 4 * 60_000)
+        ) {
+          await pool.query(
+            `UPDATE wallet_transfers SET status = 'FAILED' WHERE id = $1 AND status IN ('PENDING', 'PROCESSING') AND tx_hash IS NULL`,
+            [row.id],
+          );
+        }
+      }),
+    );
+
     const [activeBidsRes, activeBondsRes, transfersRes, bidEventsRes, bondEventsRes] = await Promise.all([
       pool.query<Row>(
         `SELECT b.id, b.auction_id, b.amount_shannons, b.status, b.created_at, a.title AS auction_title
@@ -1149,7 +1236,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       subtitle: string;
       l1DeltaShannons: string;
       l2DeltaShannons: string;
-      status: 'PENDING' | 'CONFIRMED';
+      status: 'PENDING' | 'CONFIRMED' | 'FAILED';
       txHash: string | null;
       channelId: string | null;
       auctionId: string | null;
@@ -1159,14 +1246,22 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const history: HistoryItem[] = [];
     for (const t of transfersRes.rows) {
       const dir = String(t.direction) === 'WITHDRAW' ? 'WITHDRAW' : 'DEPOSIT';
+      const rowStatus = String(t.status);
+      const confirmed = rowStatus === 'CONFIRMED';
+      const failed = rowStatus === 'FAILED';
+      const amountCkb = Number(BigInt(String(t.amount_shannons || '0'))) / 100_000_000;
       history.push({
         id: `tx-${t.id}`,
         kind: dir,
         title: dir === 'DEPOSIT' ? 'Deposit L1 to Fiber L2' : 'Withdraw Fiber L2 to L1',
-        subtitle: t.channel_id ? `Channel ${String(t.channel_id).slice(0, 10)}...` : 'Coordinator L2-L1 Swap',
-        l1DeltaShannons: String(t.l1_delta_shannons),
-        l2DeltaShannons: String(t.l2_delta_shannons),
-        status: String(t.status) === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING',
+        subtitle: failed
+          ? `Invoice ${amountCkb.toLocaleString()} CKB was not paid on Fiber (route/liquidity). No L1 credit.`
+          : t.channel_id
+            ? `Channel ${String(t.channel_id).slice(0, 10)}...`
+            : 'Coordinator L2-L1 Swap',
+        l1DeltaShannons: confirmed ? String(t.l1_delta_shannons) : '0',
+        l2DeltaShannons: confirmed ? String(t.l2_delta_shannons) : '0',
+        status: confirmed ? 'CONFIRMED' : failed ? 'FAILED' : 'PENDING',
         txHash: t.tx_hash ? String(t.tx_hash) : null,
         channelId: t.channel_id ? String(t.channel_id) : null,
         auctionId: null,
@@ -1325,9 +1420,6 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
   app.post('/api/wallet/withdraw/complete', { preHandler: invoiceLimiter }, async (request) => {
     const uid = await userId(request);
     await ensureWalletTransfersTable();
-    if (!settlementAdapter?.sendL1Transfer) {
-      throw new ApiError(503, 'CKB L1 settlement adapter is not configured');
-    }
     const body = z.object({ paymentHash: z.string().regex(/^(0x)?[a-fA-F0-9]{64}$/) }).parse(request.body);
     const cleanHash = body.paymentHash.replace(/^0x/i, '').toLowerCase();
 
@@ -1336,47 +1428,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       throw new ApiError(409, `L2 withdraw invoice not paid yet (status: ${liveStatus ?? 'OPEN'}).`);
     }
 
-    const row = await transaction(pool, async (client) => {
-      const found = await client.query<Row>(
-        `SELECT wt.*, u.wallet_address
-         FROM wallet_transfers wt
-         JOIN users u ON u.id = wt.user_id
-         WHERE wt.payment_hash = $1 AND wt.user_id = $2 AND wt.direction = 'WITHDRAW'
-         FOR UPDATE OF wt`,
-        [cleanHash, uid],
-      );
-      if (!found.rowCount) throw new ApiError(404, 'Withdraw request not found');
-      const wt = found.rows[0];
-      if (wt.status === 'CONFIRMED' && wt.tx_hash) {
-        return { alreadyDone: true, txHash: String(wt.tx_hash), amountShannons: String(wt.amount_shannons) };
-      }
-      if (wt.status === 'PROCESSING') {
-        throw new ApiError(409, 'Withdraw payout already in progress');
-      }
-      await client.query(`UPDATE wallet_transfers SET status = 'PROCESSING' WHERE id = $1`, [wt.id]);
-      return {
-        alreadyDone: false,
-        id: String(wt.id),
-        walletAddress: String(wt.wallet_address),
-        amountShannons: String(wt.amount_shannons),
-      };
-    });
-
-    if (row.alreadyDone) {
-      return { status: 'CONFIRMED', txHash: row.txHash, amountShannons: row.amountShannons };
-    }
-
-    try {
-      const { txHash } = await settlementAdapter.sendL1Transfer(row.walletAddress!, BigInt(row.amountShannons));
-      await pool.query(
-        `UPDATE wallet_transfers SET status = 'CONFIRMED', tx_hash = $1, confirmed_at = now() WHERE id = $2`,
-        [txHash, row.id],
-      );
-      return { status: 'CONFIRMED', txHash, amountShannons: row.amountShannons };
-    } catch (err) {
-      await pool.query(`UPDATE wallet_transfers SET status = 'PENDING' WHERE id = $1`, [row.id]);
-      throw new ApiError(502, err instanceof Error ? err.message : 'L1 withdraw transfer failed');
-    }
+    return payoutSettledWithdraw(uid, cleanHash);
   });
 
   app.get('/ws/auctions/:id', { websocket: true }, (socket, request) => {
