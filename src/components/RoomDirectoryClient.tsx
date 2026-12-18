@@ -11,13 +11,13 @@ import { api, shannonsToCkb, type ApiAuction } from '@/lib/backend';
 import { readDraft, writeDraft } from '@/lib/storage';
 import { PhotoGrid, resolveAuctionImages } from './PhotoGrid';
 
-const ROOM_FILTERS_KEY = 'bidlock:rooms-filters:v1';
+const ROOM_FILTERS_KEY = 'bidlock:rooms-filters:v2';
 
 type RoomFilterDraft = {
   statusFilter: 'ALL' | RoomStatus;
   categoryFilter: 'ALL' | RoomCategory;
   searchQuery: string;
-  sortBy: 'highest' | 'ending' | 'bids';
+  sortBy: 'newest' | 'highest' | 'ending';
 };
 
 const STATUS_FILTERS: Array<{ label: string; value: 'ALL' | RoomStatus }> = [
@@ -34,7 +34,7 @@ export function RoomDirectoryClient() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | RoomStatus>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RoomCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'highest' | 'ending' | 'bids'>('highest');
+  const [sortBy, setSortBy] = useState<'newest' | 'highest' | 'ending'>('newest');
   const [apiRooms, setApiRooms] = useState<ApiAuction[]>([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -52,7 +52,9 @@ export function RoomDirectoryClient() {
       if (saved.statusFilter) setStatusFilter(saved.statusFilter);
       if (saved.categoryFilter) setCategoryFilter(saved.categoryFilter);
       if (typeof saved.searchQuery === 'string') setSearchQuery(saved.searchQuery);
-      if (saved.sortBy) setSortBy(saved.sortBy);
+      if (saved.sortBy === 'newest' || saved.sortBy === 'highest' || saved.sortBy === 'ending') {
+        setSortBy(saved.sortBy);
+      }
     }
     filtersHydratedRef.current = true;
   }, []);
@@ -161,7 +163,6 @@ export function RoomDirectoryClient() {
         const aIsSettled = a.status === 'SETTLED';
         const bIsSettled = b.status === 'SETTLED';
         if (aIsSettled !== bIsSettled) return aIsSettled ? 1 : -1;
-        if (a.featuredPinned !== b.featuredPinned) return a.featuredPinned ? -1 : 1;
         if (sortBy === 'highest') {
           const diff = BigInt(b.highestAmountShannons) - BigInt(a.highestAmountShannons);
           if (diff !== 0n) return diff > 0n ? 1 : -1;
@@ -226,12 +227,12 @@ export function RoomDirectoryClient() {
           <select
             className="sort-select"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'highest' | 'ending' | 'bids')}
+            onChange={(e) => setSortBy(e.target.value as 'newest' | 'highest' | 'ending')}
             aria-label="Sort rooms"
           >
+            <option value="newest">Newest Created</option>
             <option value="highest">Highest Bid</option>
             <option value="ending">Ending Soonest</option>
-            <option value="bids">Newest Created</option>
           </select>
         </div>
       </div>
@@ -304,18 +305,22 @@ export function RoomDirectoryClient() {
               key={room.id}
               className={`directory-card accent-teal${isPumpNew ? ' is-pump-new' : ''}${isPumpBid ? ' is-pump-bid' : ''}`}
             >
-              {roomImages.length > 0 && (
+              {roomImages.length > 0 ? (
                 <PhotoGrid images={roomImages} title={room.title} variant="card" />
+              ) : (
+                <div className="photo-grid variant-card count-1 directory-card-photo-empty" aria-hidden="true" />
               )}
               <div className="directory-card-top">
                 <span className={`room-status-pill status-${pillClass}`}>
                   {room.status === 'ACTIVE' ? 'Live Bidding' : room.status === 'SETTLED' ? 'Settled L1' : room.status}
                 </span>
-                {isPumpNew ? (
-                  <span className="pump-new-badge">Just Launched</span>
-                ) : room.featuredPinned ? (
-                  <span className="featured-pin-badge">Featured Pin</span>
-                ) : null}
+                <span className="directory-card-pin-slot">
+                  {isPumpNew ? (
+                    <span className="pump-new-badge">Just Launched</span>
+                  ) : room.featuredPinned ? (
+                    <span className="featured-pin-badge">Featured Pin</span>
+                  ) : null}
+                </span>
               </div>
 
               <h2>{room.title}</h2>

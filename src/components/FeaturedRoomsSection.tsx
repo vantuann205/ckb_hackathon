@@ -18,11 +18,12 @@ export function FeaturedRoomsSection() {
   useEffect(() => {
     let active = true;
     const load = () =>
-      api<{ auctions: ApiAuction[] }>('/api/auctions?limit=6')
+      api<{ auctions: ApiAuction[] }>('/api/auctions?limit=24')
         .then((result) => {
           if (!active) return;
           const live = result.auctions
             .filter((room) => room.status === 'ACTIVE' || room.status === 'SETTLING' || room.status === 'SETTLED')
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
             .slice(0, 3);
           setRooms(live);
           setError(null);
