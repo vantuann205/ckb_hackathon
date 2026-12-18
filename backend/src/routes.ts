@@ -82,10 +82,28 @@ async function signatureMatchesWallet(identity: string, signType: string, reques
   }
 }
 
+function parseStoredImages(raw: unknown): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 10);
+      }
+    } catch {
+      /* Fall back to single URL. */
+    }
+  }
+  return [trimmed];
+}
+
 function auctionJson(row: Row) {
+  const images = parseStoredImages(row.image_url);
   return {
     id: row.id, sellerId: row.seller_id, title: row.title, description: row.description,
-    imageUrl: row.image_url, assetReference: row.asset_reference, category: row.category,
+    imageUrl: images[0] ?? null, images,
+    assetReference: row.asset_reference, category: row.category,
     communityHost: row.community_host, featuredPinned: row.featured_pinned,
     reserveAmountShannons: row.reserve_amount_shannons,
     minIncrementShannons: row.min_increment_shannons,
@@ -424,12 +442,25 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         'Image must be an https:// URL or PNG/JPEG/WebP data URI',
       );
     const body = z.object({ title: z.string().trim().min(1).max(200), description: z.string().max(5000).default(''),
-      imageUrl: imageSchema.optional(), assetReference: z.string().max(300).optional(),
+      imageUrl: imageSchema.optional(),
+      images: z.array(imageSchema).max(10).optional(),
+      assetReference: z.string().max(300).optional(),
       category: z.string().max(100).optional(), communityHost: z.string().max(200).optional(),
       sellerContact: z.string().trim().max(200).optional(),
       requireDeliveryConfirm: z.boolean().default(false),
       featuredPinned: z.boolean().default(false), reserveAmountShannons: amountSchema,
       minIncrementShannons: amountSchema, durationSeconds: z.number().int().min(60).max(86400) }).parse(request.body);
+    const normalizedImages = body.images?.length
+      ? body.images.slice(0, 10)
+      : body.imageUrl
+        ? [body.imageUrl]
+        : [];
+    const storedImageValue =
+      normalizedImages.length === 0
+        ? null
+        : normalizedImages.length === 1
+          ? normalizedImages[0]
+          : JSON.stringify(normalizedImages);
     const reserve = parseAmount(body.reserveAmountShannons);
     const increment = parseAmount(body.minIncrementShannons);
     const bond = reserve / 20n > 30000000000n ? reserve / 20n : 30000000000n;
@@ -444,7 +475,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           community_host, featured_pinned, reserve_amount_shannons, min_increment_shannons,
           seller_bond_amount_shannons, status, start_at, end_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'AWAITING_BOND',$12,$13) RETURNING *`,
-        [sellerId, body.title, body.description, body.imageUrl ?? null, body.assetReference ?? null,
+        [sellerId, body.title, body.description, storedImageValue, body.assetReference ?? null,
           body.category ?? null, body.communityHost ?? null, body.featuredPinned,
           reserve.toString(), increment.toString(), bond.toString(), now, end]);
       const auction = created.rows[0];

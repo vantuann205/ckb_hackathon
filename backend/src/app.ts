@@ -47,7 +47,7 @@ export async function createApp(pool: pg.Pool, config: AppConfig): Promise<Coord
   const app = Fastify({
     logger: true,
     trustProxy: true,
-    bodyLimit: 256 * 1024,
+    bodyLimit: 2 * 1024 * 1024,
     requestTimeout: 20_000,
   });
   const corsOrigins = config.corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);

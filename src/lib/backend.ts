@@ -9,7 +9,7 @@ export const BACKEND_URL = resolveBackendUrl();
 
 export type ApiAuction = {
   id: string; sellerId: string; title: string; description: string;
-  imageUrl: string | null; assetReference: string | null; category: string | null;
+  imageUrl: string | null; images?: string[]; assetReference: string | null; category: string | null;
   communityHost: string | null; featuredPinned: boolean;
   reserveAmountShannons: string; minIncrementShannons: string;
   sellerBondAmountShannons: string; highestBidId: string | null;
