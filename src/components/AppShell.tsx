@@ -12,6 +12,7 @@ import { Header } from './Header';
 import { NetworkBanner } from './NetworkBanner';
 import { Footer } from './Footer';
 import { WalletModal } from './WalletModal';
+import { CkbPriceProvider } from './CkbPriceProvider';
 import { GlobalEffects } from './GlobalEffects';
 
 const SESSION_KEY = 'bidlock-session';
@@ -58,13 +59,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastProvider>
-      <ccc.Provider
-        name="BidLock"
-        icon="/favicon.svg"
-        {...(mainnetClient ? { defaultClient: mainnetClient } : {})}
-      >
-        <AppShellInner>{children}</AppShellInner>
-      </ccc.Provider>
+      <CkbPriceProvider>
+        <ccc.Provider
+          name="BidLock"
+          icon="/favicon.svg"
+          {...(mainnetClient ? { defaultClient: mainnetClient } : {})}
+        >
+          <AppShellInner>{children}</AppShellInner>
+        </ccc.Provider>
+      </CkbPriceProvider>
     </ToastProvider>
   );
 }

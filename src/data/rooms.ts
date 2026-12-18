@@ -1,6 +1,6 @@
 import type { AuctionRoom } from '@/types/auction';
 
-export const CKB_USD_RATE = 0.012;
+export { CKB_USD_RATE } from '@/utils/format';
 
 export const AUCTION_ROOMS: AuctionRoom[] = [];
 

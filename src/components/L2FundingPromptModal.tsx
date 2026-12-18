@@ -131,7 +131,7 @@ export function L2FundingPromptModal({
             <Icon name="arrow-down-circle" size={17} />
             {isNodeError || isPending
               ? 'Open Wallet & Fiber L2'
-              : `Deposit ${formatCkb(suggestedDepositCkb)} to Fiber L2 →`}
+              : `Deposit ${suggestedDepositCkb.toLocaleString()} CKB to L2`}
           </button>
           <button type="button" className="button button-ghost" onClick={onClose}>
             Continue Viewing Room

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from './Icon';
+import { WalletBrandMark } from './WalletBrand';
 import { AlertBanner } from './AlertBanner';
 import { useFiberBrowserNode } from './FiberBrowserNodeContext';
 import { useToast } from './ToastContext';
@@ -202,10 +203,22 @@ export function WalletModal({
     >
       <div className="wallet-modal-card">
         <div className="wallet-modal-head">
-          <div>
-            <span className="section-kicker">Connected Wallet</span>
-            <h2 id="wallet-modal-title">{connectedAddress ? (connectedProvider ?? 'CKB Wallet') : 'Connect CKB Wallet'}</h2>
-          </div>
+          {connectedAddress ? (
+            <div className="wallet-head-identity">
+              <WalletBrandMark name={connectedProvider} size={44} />
+              <div>
+                <span className="section-kicker">
+                  {authenticated ? 'Connected · Verified' : signingIn ? 'Waiting for signature' : 'Signature required'}
+                </span>
+                <h2 id="wallet-modal-title">{connectedProvider ?? 'CKB Wallet'}</h2>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <span className="section-kicker">Wallet</span>
+              <h2 id="wallet-modal-title">Connect CKB Wallet</h2>
+            </div>
+          )}
           <button type="button" className="wallet-close-btn" onClick={onClose} aria-label="Close wallet dialog">
             <Icon name="close" size={18} />
           </button>
@@ -214,43 +227,31 @@ export function WalletModal({
         {connectedAddress ? (
           <>
             <div className={`wallet-connected-box${authenticated ? '' : ' is-pending'}`}>
-              <div className="wallet-connected-main">
-                <div className="wallet-connected-id">
-                  <span className="wallet-provider-badge">
-                    <Icon name="wallet" size={15} />
-                    {authenticated
-                      ? `${connectedProvider ?? 'CKB Wallet'} (Verified)`
-                      : signingIn
-                        ? 'Signing in...'
-                        : 'Signature Required'}
-                  </span>
-                  <div className="wallet-addr-row">
-                    <a
-                      href={explorerAddressUrl(connectedAddress, networkInfo.explorerBaseUrl)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="wallet-addr-link"
-                      translate="no"
-                    >
-                      {shortenHash(connectedAddress, 10, 8)} ↗
-                    </a>
-                    <button type="button" className="wallet-copy-btn" onClick={() => void handleCopyAddress()}>
-                      <Icon name={copiedAddr ? 'check' : 'copy'} size={13} />
-                      {copiedAddr ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="wallet-disconnect-btn"
-                  onClick={() => {
-                    onDisconnect();
-                    onClose();
-                  }}
+              <div className="wallet-addr-row">
+                <a
+                  href={explorerAddressUrl(connectedAddress, networkInfo.explorerBaseUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="wallet-addr-link"
+                  translate="no"
                 >
-                  Disconnect
+                  {shortenHash(connectedAddress, 10, 8)}
+                </a>
+                <button type="button" className="wallet-copy-btn" onClick={() => void handleCopyAddress()}>
+                  <Icon name={copiedAddr ? 'check' : 'copy'} size={13} />
+                  {copiedAddr ? 'Copied' : 'Copy'}
                 </button>
               </div>
+              <button
+                type="button"
+                className="wallet-disconnect-btn"
+                onClick={() => {
+                  onDisconnect();
+                  onClose();
+                }}
+              >
+                Disconnect
+              </button>
             </div>
 
             {authError && (
@@ -358,7 +359,7 @@ export function WalletModal({
                       disabled={Boolean(busyAction)}
                       onClick={() => void handleOpenChannel()}
                     >
-                      {busyAction ?? `Deposit ${formatCkb(depositCkb)} to Fiber L2 (1x Sign)`}
+                      {busyAction ?? `Deposit ${depositCkb.toLocaleString()} CKB to L2`}
                     </button>
                   </div>
                 )}

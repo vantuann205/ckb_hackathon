@@ -368,7 +368,7 @@ export function FundsClient() {
               >
                 {nodeState !== 'ready'
                   ? 'Starting Fiber Node...'
-                  : busyAction ?? `Deposit ${formatCkb(depositCkb)} to Fiber L2 (1x Sign)`}
+                  : busyAction ?? `Deposit ${depositCkb.toLocaleString()} CKB to L2`}
               </button>
             </div>
 

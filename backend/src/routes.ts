@@ -273,6 +273,37 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     } | null;
   } = { expiresAt: 0, value: null };
 
+  let ckbUsdCache: { usd: number; source: string; fetchedAt: number } | null = null;
+
+  async function fetchCkbUsdQuote() {
+    if (ckbUsdCache && Date.now() - ckbUsdCache.fetchedAt < 60_000) return ckbUsdCache;
+
+    try {
+      const resp = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=CKBUSDT', {
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (resp.ok) {
+        const body = await resp.json() as { price?: string };
+        const usd = Number(body.price);
+        if (Number.isFinite(usd) && usd > 0) {
+          ckbUsdCache = { usd, source: 'binance', fetchedAt: Date.now() };
+          return ckbUsdCache;
+        }
+      }
+    } catch { /* try CoinGecko */ }
+
+    const gecko = await fetch(
+      'https://api.coingecko.com/api/v3/simple/price?ids=nervos-network&vs_currencies=usd',
+      { signal: AbortSignal.timeout(8_000), headers: { accept: 'application/json' } },
+    );
+    if (!gecko.ok) throw new ApiError(502, 'CKB USD quote unavailable');
+    const body = await gecko.json() as { 'nervos-network'?: { usd?: number } };
+    const usd = Number(body['nervos-network']?.usd);
+    if (!Number.isFinite(usd) || usd <= 0) throw new ApiError(502, 'CKB USD quote unavailable');
+    ckbUsdCache = { usd, source: 'coingecko', fetchedAt: Date.now() };
+    return ckbUsdCache;
+  }
+
   app.get('/api/health', async () => {
     await pool.query('SELECT 1');
     return {
@@ -280,6 +311,11 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       fiber: config.fiberMode ?? 'mock',
       settlement: config.settlementMode ?? 'mock',
     };
+  });
+
+  app.get('/api/market', async () => {
+    const quote = await fetchCkbUsdQuote();
+    return { usd: quote.usd, source: quote.source, fetchedAt: new Date(quote.fetchedAt).toISOString() };
   });
 
   app.get('/api/network-info', async () => {

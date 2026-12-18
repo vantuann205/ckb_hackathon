@@ -2,6 +2,16 @@ import type { FeeBreakdown } from '@/types/auction';
 
 export const CKB_USD_RATE = 0.012;
 
+let liveCkbUsdRate = CKB_USD_RATE;
+
+export function getCkbUsdRate(): number {
+  return liveCkbUsdRate;
+}
+
+export function setCkbUsdRate(rate: number) {
+  if (Number.isFinite(rate) && rate > 0) liveCkbUsdRate = rate;
+}
+
 export function formatCkb(amount: number): string {
   return `${new Intl.NumberFormat('en-US').format(Math.round(amount))} CKB`;
 }
@@ -16,7 +26,7 @@ export function formatUsd(amount: number): string {
 }
 
 export function ckbToUsd(ckb: number): number {
-  return ckb * CKB_USD_RATE;
+  return ckb * liveCkbUsdRate;
 }
 
 export function sanitizeNumericInput(raw: string): string {
