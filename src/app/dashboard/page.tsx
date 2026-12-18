@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { SellerDashboardClient } from '@/components/dashboard/SellerDashboardClient';
 
 export const metadata: Metadata = {
-  title: 'Seller Dashboard — BidLock',
+  title: 'BidLock',
   description: 'Manage your BidLock rooms and inspect coordinator settlement results.',
 };
 

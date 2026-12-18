@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { RoomDirectoryClient } from '@/components/RoomDirectoryClient';
 
 export const metadata: Metadata = {
-  title: 'Live Auction Rooms — BidLock',
+  title: 'BidLock',
   description: 'Browse active Fiber Network hold-invoice auctions and settled CKB L1 rooms.',
 };
 
