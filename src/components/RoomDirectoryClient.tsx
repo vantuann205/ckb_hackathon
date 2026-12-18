@@ -301,6 +301,12 @@ export function RoomDirectoryClient() {
               key={room.id}
               className={`directory-card accent-teal${isPumpNew ? ' is-pump-new' : ''}${isPumpBid ? ' is-pump-bid' : ''}`}
             >
+              {room.imageUrl && (
+                <div className="directory-card-thumb">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={room.imageUrl} alt={room.title} />
+                </div>
+              )}
               <div className="directory-card-top">
                 <span className={`room-status-pill status-${pillClass}`}>
                   {room.status === 'ACTIVE' ? 'Live Bidding' : room.status === 'SETTLED' ? 'Settled L1' : room.status}

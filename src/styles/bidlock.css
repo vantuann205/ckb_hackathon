@@ -3413,3 +3413,152 @@
   border: 1px solid var(--line);
   padding: 0 16px;
 }
+
+/* ==========================================================================
+   Product Images, Seller Info & Delivery Handoff Escrow
+   ========================================================================== */
+
+.wizard-image-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.wizard-image-picker input[type='text'] {
+  flex: 1 1 220px;
+}
+
+.wizard-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--inverse-surface);
+  color: var(--inverse-ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.preview-image-box,
+.directory-card-thumb,
+.room-media-card {
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.preview-image-box {
+  margin-top: 14px;
+  max-height: 220px;
+}
+
+.directory-card-thumb {
+  height: 176px;
+}
+
+.room-media-card {
+  margin-bottom: 20px;
+  max-height: 360px;
+}
+
+.preview-image-box img,
+.directory-card-thumb img,
+.room-media-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.room-seller-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.room-seller-bar strong {
+  color: var(--ink);
+}
+
+.handoff-escrow-box {
+  margin-top: 18px;
+  padding: 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  display: grid;
+  gap: 14px;
+}
+
+.handoff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.handoff-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .handoff-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.handoff-meta-grid > div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper-light);
+}
+
+.handoff-meta-grid small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.handoff-meta-grid strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.86rem;
+  word-break: break-word;
+}
+
+.handoff-controls {
+  display: grid;
+  gap: 12px;
+}
+
+.handoff-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.handoff-input-row input {
+  flex: 1 1 220px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-light);
+  color: var(--ink);
+  font-size: 0.86rem;
+}

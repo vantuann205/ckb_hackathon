@@ -7,7 +7,7 @@ import { useFiberBrowserNode } from '../FiberBrowserNodeContext';
 import { useToast } from '../ToastContext';
 import { AlertBanner } from '../AlertBanner';
 import { L2FundingPromptModal } from '../L2FundingPromptModal';
-import { explorerTxUrl } from '@/lib/network';
+import { explorerAddressUrl, explorerTxUrl } from '@/lib/network';
 import { Icon } from '../Icon';
 import {
   api,
@@ -102,6 +102,9 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const dismissedAutoPromptRef = useRef<string | null>(null);
   const lastMinRef = useRef<number>(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [shippingInput, setShippingInput] = useState('');
+  const [trackingInput, setTrackingInput] = useState('');
+  const [handoffBusy, setHandoffBusy] = useState(false);
   const roomDraftKey = `bidlock:room-draft:${auctionId}`;
   const roomHydratedRef = useRef(false);
   const initialRoomLoadRef = useRef(false);
@@ -342,6 +345,36 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
     }
   };
 
+  const handleHandoff = async (
+    action: 'UPDATE_SHIPPING' | 'MARK_SHIPPED' | 'CONFIRM_RECEIVED' | 'REPORT_DISPUTE',
+  ) => {
+    if (!apiToken) {
+      openWalletModal();
+      return;
+    }
+    setHandoffBusy(true);
+    try {
+      await api(`/api/auctions/${auctionId}/handoff`, {
+        method: 'POST',
+        token: apiToken,
+        body: {
+          action,
+          ...(action === 'UPDATE_SHIPPING' ? { shippingNote: shippingInput.trim() } : {}),
+          ...(action === 'MARK_SHIPPED' ? { trackingInfo: trackingInput.trim() } : {}),
+        },
+      });
+      if (action === 'UPDATE_SHIPPING') toast.success('Shipping Note Saved', 'Shared with the seller.');
+      if (action === 'MARK_SHIPPED') toast.success('Marked as Shipped', 'Tracking info sent to the winning bidder.');
+      if (action === 'CONFIRM_RECEIVED') toast.success('Delivery Confirmed', 'Seller Bond released back to Seller L2.');
+      if (action === 'REPORT_DISPUTE') toast.warning('Dispute Opened', 'Seller Bond remains locked for review.');
+      await load();
+    } catch (err) {
+      toast.error('Handoff Error', err instanceof Error ? err.message : 'Could not update delivery handoff');
+    } finally {
+      setHandoffBusy(false);
+    }
+  };
+
   const handleCancelRoom = async () => {
     if (!apiToken || !detail) return;
     setBusy(true);
@@ -453,6 +486,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
   const minimum = (highest > 0 ? highest : reserve) + increment;
   const secondsLeft = Math.max(0, Math.floor((new Date(room.endAt).getTime() - now) / 1000));
   const isSeller = Boolean(currentUserId && room.sellerId === currentUserId);
+  const isWinner = Boolean(currentUserId && room.winnerId === currentUserId);
   const canBid = room.status === 'ACTIVE' && secondsLeft > 0;
   const displayMainCkb = highest > 0 ? highest : reserve;
   const split = calculateFeeSplit(ckbToUsd(displayMainCkb));
@@ -500,6 +534,33 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 </>
               )}
             </p>
+            {(room.sellerWalletAddress || room.sellerContact) && (
+              <div className="room-seller-bar" translate="no">
+                {room.sellerWalletAddress && (
+                  <span>
+                    Seller:{' '}
+                    <a
+                      href={explorerAddressUrl(room.sellerWalletAddress, networkInfo.explorerBaseUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="table-action-link"
+                    >
+                      {shortenHash(room.sellerWalletAddress, 8, 6)} ↗
+                    </a>
+                  </span>
+                )}
+                {room.sellerContact && (
+                  <span>
+                    Contact: <strong>{room.sellerContact}</strong>
+                  </span>
+                )}
+                {room.requireDeliveryConfirm && (
+                  <span className="room-verify-pill">
+                    <Icon name="shield" size={13} /> Escrow Delivery Protection
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div
@@ -539,6 +600,12 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
 
       <div className="room-detail-grid">
         <div className="room-detail-left">
+          {room.imageUrl && (
+            <div className="room-media-card">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={room.imageUrl} alt={room.title} />
+            </div>
+          )}
           <div className="bid-console-card">
             <div className="bid-console-top">
               <div>
@@ -708,10 +775,118 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                 </p>
                 {explorerUrl && (
                   <div className="settled-explorer-row">
-                    <a className="button button-primary" href={explorerUrl} target="_blank" rel="noreferrer">
+                    <a className="button button-primary" href={explorerUrl} target="_blank" rel="noopener noreferrer">
                       Inspect {networkInfo.network === 'mainnet' ? 'CKB Mainnet' : 'CKB Testnet'} Tx{' '}
                       <Icon name="arrow-up-right" size={16} />
                     </a>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(room.status === 'SETTLED' || room.status === 'DISPUTED') && room.highestBidId && (
+              <div className="handoff-escrow-box">
+                <div className="handoff-head">
+                  <strong>Physical Handoff &amp; Delivery Confirmation</strong>
+                  <span
+                    className={`room-status-pill ${
+                      room.handoffStatus === 'CONFIRMED'
+                        ? 'status-live'
+                        : room.handoffStatus === 'DISPUTED'
+                          ? 'status-disputed'
+                          : 'status-awaiting_bond'
+                    }`}
+                  >
+                    {(room.handoffStatus ?? 'PENDING_DELIVERY').replaceAll('_', ' ')}
+                  </span>
+                </div>
+
+                <div className="handoff-meta-grid">
+                  <div>
+                    <small>Seller Contact</small>
+                    <strong>{room.sellerContact || 'Use Seller Wallet / Community Host'}</strong>
+                  </div>
+                  <div>
+                    <small>Seller Bond ({formatCkb(bondCkb)})</small>
+                    <strong>
+                      {room.bondReleased || !room.requireDeliveryConfirm
+                        ? 'Released to Seller'
+                        : room.handoffStatus === 'DISPUTED'
+                          ? 'Locked (Disputed)'
+                          : 'Held until Buyer Confirms Receipt'}
+                    </strong>
+                  </div>
+                  {room.trackingInfo && (
+                    <div>
+                      <small>Tracking / Handoff Proof</small>
+                      <strong>{room.trackingInfo}</strong>
+                    </div>
+                  )}
+                  {room.shippingNote && (isSeller || isWinner) && (
+                    <div>
+                      <small>Buyer Delivery Contact</small>
+                      <strong>{room.shippingNote}</strong>
+                    </div>
+                  )}
+                </div>
+
+                {isWinner && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'DISPUTED' && (
+                  <div className="handoff-controls">
+                    <div className="handoff-input-row">
+                      <input
+                        type="text"
+                        placeholder="Send delivery address / Telegram / Discord to seller..."
+                        value={shippingInput}
+                        onChange={(e) => setShippingInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="studio-action-btn is-primary"
+                        disabled={handoffBusy || !shippingInput.trim()}
+                        onClick={() => void handleHandoff('UPDATE_SHIPPING')}
+                      >
+                        Send Contact
+                      </button>
+                    </div>
+                    <div className="settled-explorer-row">
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        disabled={handoffBusy}
+                        onClick={() => void handleHandoff('CONFIRM_RECEIVED')}
+                      >
+                        {handoffBusy ? 'Updating...' : 'Confirm Received & Release Bond'}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-danger-ghost"
+                        disabled={handoffBusy}
+                        onClick={() => void handleHandoff('REPORT_DISPUTE')}
+                      >
+                        Report Dispute
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isSeller && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'DISPUTED' && (
+                  <div className="handoff-controls">
+                    <div className="handoff-input-row">
+                      <input
+                        type="text"
+                        placeholder="Enter tracking number or handoff proof..."
+                        value={trackingInput}
+                        onChange={(e) => setTrackingInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="studio-action-btn is-primary"
+                        disabled={handoffBusy || !trackingInput.trim()}
+                        onClick={() => void handleHandoff('MARK_SHIPPED')}
+                      >
+                        Mark Shipped
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

@@ -29,8 +29,11 @@ type CreateRoomDraft = {
   step: number;
   title: string;
   category: RoomCategory;
+  imageUrl: string;
   assetId: string;
   description: string;
+  sellerContact: string;
+  requireDeliveryConfirm: boolean;
   reserveInput: string;
   minIncrementInput: string;
   durationSeconds: number;
@@ -42,6 +45,40 @@ type CreateRoomDraft = {
   createdAuctionId: string | null;
   bondInvoice: ApiInvoice | null;
 };
+
+async function compressImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        const maxSide = 960;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        if (dataUrl.length > 220_000) {
+          resolve(canvas.toDataURL('image/jpeg', 0.6));
+        } else {
+          resolve(dataUrl);
+        }
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const HOST_PRESETS = [
   { label: 'Direct Seller (No Host)', value: '' },
@@ -85,10 +122,13 @@ export function CreateRoomWizard() {
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState('Seiko Prospex Diver Automatic — Limited Box');
   const [category, setCategory] = useState<RoomCategory>('Watches & Jewelry');
+  const [imageUrl, setImageUrl] = useState('');
   const [assetId, setAssetId] = useState('Serial #SPB143-8824');
   const [description, setDescription] = useState(
     'Full Box & Papers, authenticated piece ready for insured handoff after CKB L1 settlement.',
   );
+  const [sellerContact, setSellerContact] = useState('');
+  const [requireDeliveryConfirm, setRequireDeliveryConfirm] = useState(true);
   const [reserveInput, setReserveInput] = useState('1000');
   const [minIncrementInput, setMinIncrementInput] = useState('100');
   const [durationSeconds, setDurationSeconds] = useState(300);
@@ -110,8 +150,11 @@ export function CreateRoomWizard() {
       if (typeof saved.step === 'number' && saved.step >= 1 && saved.step <= 4) setStep(saved.step);
       if (typeof saved.title === 'string') setTitle(saved.title);
       if (typeof saved.category === 'string') setCategory(saved.category);
+      if (typeof saved.imageUrl === 'string') setImageUrl(saved.imageUrl);
       if (typeof saved.assetId === 'string') setAssetId(saved.assetId);
       if (typeof saved.description === 'string') setDescription(saved.description);
+      if (typeof saved.sellerContact === 'string') setSellerContact(saved.sellerContact);
+      if (typeof saved.requireDeliveryConfirm === 'boolean') setRequireDeliveryConfirm(saved.requireDeliveryConfirm);
       if (typeof saved.reserveInput === 'string') setReserveInput(saved.reserveInput);
       if (typeof saved.minIncrementInput === 'string') setMinIncrementInput(saved.minIncrementInput);
       if (typeof saved.durationSeconds === 'number' && saved.durationSeconds >= 60 && saved.durationSeconds <= MAX_DURATION_SECONDS) {
@@ -140,8 +183,11 @@ export function CreateRoomWizard() {
       step,
       title,
       category,
+      imageUrl,
       assetId,
       description,
+      sellerContact,
+      requireDeliveryConfirm,
       reserveInput,
       minIncrementInput,
       durationSeconds,
@@ -158,8 +204,11 @@ export function CreateRoomWizard() {
     step,
     title,
     category,
+    imageUrl,
     assetId,
     description,
+    sellerContact,
+    requireDeliveryConfirm,
     reserveInput,
     minIncrementInput,
     durationSeconds,
@@ -231,10 +280,14 @@ export function CreateRoomWizard() {
     setBusy(true); setError(null);
     try {
       const cleanDesc = description.trim() || `${category} auction for ${assetId || title}`;
+      const cleanImg = imageUrl.trim();
       const result = await api<{ auction: ApiAuction; invoice: ApiInvoice }>('/api/auctions', {
         method: 'POST', token: apiToken,
         body: { title: title.trim(), description: cleanDesc,
+          ...(cleanImg ? { imageUrl: cleanImg } : {}),
           category, assetReference: assetId.trim() || null, communityHost, featuredPinned: featuredBoost,
+          sellerContact: sellerContact.trim() || undefined,
+          requireDeliveryConfirm,
           reserveAmountShannons: ckbToShannons(reserveCkb),
           minIncrementShannons: ckbToShannons(minIncrementCkb),
           durationSeconds },
@@ -448,6 +501,71 @@ export function CreateRoomWizard() {
                       value={assetId}
                       onChange={(e) => setAssetId(e.target.value)}
                     />
+                  </label>
+
+                  <div className="wizard-field-block">
+                    <div className="wizard-field-label">
+                      <span>Product Photo</span>
+                      <small>Upload photo or paste HTTPS link</small>
+                    </div>
+                    <div className="wizard-image-picker">
+                      <label className="wizard-upload-btn">
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          hidden
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const compressed = await compressImageToDataUrl(file);
+                              setImageUrl(compressed);
+                              toast.success('Photo Added', 'Compressed and attached to your auction room.');
+                            } catch (err) {
+                              toast.error('Image Error', err instanceof Error ? err.message : 'Could not load image');
+                            }
+                          }}
+                        />
+                        Upload Photo
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Or paste https://... image URL"
+                        value={imageUrl.startsWith('data:') ? '' : imageUrl}
+                        onChange={(e) => setImageUrl(e.target.value)}
+                      />
+                      {imageUrl && (
+                        <button
+                          type="button"
+                          className="studio-action-btn is-danger"
+                          onClick={() => setImageUrl('')}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <label>
+                    <span>Seller Contact for Handoff (Telegram / Discord / Email)</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. @tuan_collector (Telegram) or tuan#1024 (Discord)"
+                      value={sellerContact}
+                      onChange={(e) => setSellerContact(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="wizard-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={requireDeliveryConfirm}
+                      onChange={(e) => setRequireDeliveryConfirm(e.target.checked)}
+                    />
+                    <div>
+                      <strong>Escrow Seller Bond until Buyer Confirms Delivery</strong>
+                      <small>Recommended for physical goods. Bond stays locked after auction close until the winner confirms receipt.</small>
+                    </div>
                   </label>
 
                   <label>
@@ -790,6 +908,12 @@ export function CreateRoomWizard() {
 
         <aside className="wizard-preview-card" data-reveal>
           <span className="section-kicker">Live Room Card Preview</span>
+          {imageUrl && (
+            <div className="preview-image-box">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={imageUrl} alt={title || 'Auction item preview'} />
+            </div>
+          )}
           <div className="preview-badges">
             <span className="room-status-pill status-live">Draft Room</span>
             <span className="preview-category-pill">{category}</span>
