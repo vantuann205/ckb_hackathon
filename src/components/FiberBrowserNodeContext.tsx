@@ -27,6 +27,75 @@ function isChannelClosedState(stateName?: string): boolean {
   return normalized.startsWith('CLOSED');
 }
 
+const SHANNONS_PER_CKB = 100_000_000n;
+const MIN_WITHDRAW_SHANNONS = 10_000_000_000n; // 100 CKB L1 cell floor
+
+function parseShannons(value?: string | number | bigint | null): bigint {
+  if (value === null || value === undefined || value === '') return 0n;
+  if (typeof value === 'bigint') return value < 0n ? 0n : value;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value > 0 ? BigInt(Math.floor(value)) : 0n;
+  }
+  const raw = String(value).trim();
+  if (!raw) return 0n;
+  try {
+    const parsed = raw.startsWith('0x') || raw.startsWith('0X') ? BigInt(raw) : BigInt(raw);
+    return parsed < 0n ? 0n : parsed;
+  } catch {
+    return 0n;
+  }
+}
+
+function fiberErrorText(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object') {
+    const rec = error as { message?: unknown; toString?: () => string };
+    if (typeof rec.message === 'string' && rec.message.trim()) return rec.message;
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return typeof rec.toString === 'function' ? rec.toString() : 'Fiber request failed';
+    }
+  }
+  return 'Fiber request failed';
+}
+
+function parseOutboundLimitShannons(message: string): bigint | null {
+  const match = message.match(/max outbound liquidity\s+(\d+)\s+is insufficient,\s+required amount:\s+(\d+)/i);
+  if (!match) return null;
+  return parseShannons(match[1]);
+}
+
+function explainFiberPaymentError(error: unknown): string {
+  const text = fiberErrorText(error);
+  const maxOut = parseOutboundLimitShannons(text);
+  if (maxOut !== null) {
+    const maxCkb = Number(maxOut) / 100_000_000;
+    return `Fiber channel outbound liquidity is only ${maxCkb.toLocaleString()} CKB. Holds, seller bonds, and channel reserve cannot be withdrawn until they unlock. Use Max, or close the channel after the room ends.`;
+  }
+  if (/insufficient balance|failed to build route/i.test(text)) {
+    return 'Fiber could not build a payment route. Reduce the amount, wait for CHANNEL_READY, or wait for holds to cancel.';
+  }
+  return text;
+}
+
+function channelOutboundShannons(ch: Channel): bigint {
+  const local = parseShannons(ch.local_balance);
+  const offered = parseShannons(ch.offered_tlc_balance);
+  return local > offered ? local - offered : 0n;
+}
+
+function maxChannelOutboundShannons(channels: Channel[]): bigint {
+  let max = 0n;
+  for (const ch of channels) {
+    if (!isChannelReadyState(ch.state?.state_name)) continue;
+    const outbound = channelOutboundShannons(ch);
+    if (outbound > max) max = outbound;
+  }
+  return max;
+}
+
 export type FiberBrowserContextValue = {
   networkInfo: NetworkInfo;
   nodeState: BrowserNodeState;
@@ -45,7 +114,10 @@ export type FiberBrowserContextValue = {
   refresh: () => Promise<void>;
   openChannel: (depositCkb: number) => Promise<{ channelId: string; fundingTxHash: string }>;
   payHoldInvoice: (paymentRequest: string, paymentHash: string, authToken: string) => Promise<void>;
-  withdrawExcessToL1: (amountCkb: number, authToken: string) => Promise<{ txHash: string }>;
+  withdrawExcessToL1: (
+    amountCkb: number,
+    authToken: string,
+  ) => Promise<{ txHash: string; paidCkb: number; leftoverCkb: number }>;
   closeChannel: (channelId: string) => Promise<void>;
   abandonChannel: (channelId: string) => Promise<void>;
   resetNodeStore: () => Promise<void>;
@@ -178,8 +250,9 @@ export function FiberBrowserNodeProvider({
       let locked = 0;
       for (const ch of list) {
         if (isChannelReadyState(ch.state?.state_name)) {
-          avail += Number(BigInt(ch.local_balance || '0x0')) / 100_000_000;
-          locked += Number(BigInt(ch.offered_tlc_balance || '0x0')) / 100_000_000;
+          const offered = parseShannons(ch.offered_tlc_balance);
+          avail += Number(channelOutboundShannons(ch)) / 100_000_000;
+          locked += Number(offered) / 100_000_000;
         }
       }
       setAvailableL2Ckb(avail);
@@ -364,9 +437,9 @@ export function FiberBrowserNodeProvider({
         }
         await syncStats();
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'In-browser Fiber payment failed';
+        const message = explainFiberPaymentError(error);
         setActionError(message);
-        throw error;
+        throw new Error(message);
       } finally {
         setBusyAction(null);
       }
@@ -390,24 +463,75 @@ export function FiberBrowserNodeProvider({
         if (coordinator && !peerConnected) {
           await fiber.connectPeer({ address: coordinator.wsMultiaddr, save: true }).catch(() => {});
         }
-        const amountShannons = BigInt(Math.round(amountCkb * 100_000_000)).toString();
-        const req = await api<{ paymentHash: string; paymentRequest: string }>('/api/wallet/withdraw/request', {
-          method: 'POST',
-          token: authToken,
-          body: { amountShannons },
-        });
-        await fiber.sendPayment({ invoice: req.paymentRequest });
-        const done = await api<{ status: string; txHash: string }>('/api/wallet/withdraw/complete', {
-          method: 'POST',
-          token: authToken,
-          body: { paymentHash: req.paymentHash },
-        });
+
+        let remaining = BigInt(Math.round(amountCkb * 100_000_000));
+        let paid = 0n;
+        let lastTx = '';
+        let hops = 0;
+        let forcedCap: bigint | null = null;
+
+        while (remaining >= MIN_WITHDRAW_SHANNONS && hops < 6) {
+          hops += 1;
+          const coordinatorPubkey = coordinator ? normalizePubkey(coordinator.pubkey) : null;
+          const listed = coordinatorPubkey
+            ? await fiber.listChannels({ pubkey: coordinatorPubkey, include_closed: false })
+            : { channels: [] };
+          let cap = maxChannelOutboundShannons(listed.channels ?? []);
+          if (forcedCap !== null && forcedCap < cap) cap = forcedCap;
+          if (cap < MIN_WITHDRAW_SHANNONS) {
+            break;
+          }
+
+          const chunk = remaining < cap ? remaining : cap;
+          if (chunk < MIN_WITHDRAW_SHANNONS) break;
+
+          setBusyAction(
+            `Withdrawing ${(Number(chunk) / 100_000_000).toLocaleString()} CKB on Fiber (payment ${hops})...`,
+          );
+
+          try {
+            const req = await api<{ paymentHash: string; paymentRequest: string }>('/api/wallet/withdraw/request', {
+              method: 'POST',
+              token: authToken,
+              body: { amountShannons: chunk.toString() },
+            });
+            await fiber.sendPayment({ invoice: req.paymentRequest });
+            const done = await api<{ status: string; txHash: string }>('/api/wallet/withdraw/complete', {
+              method: 'POST',
+              token: authToken,
+              body: { paymentHash: req.paymentHash },
+            });
+            lastTx = done.txHash;
+            paid += chunk;
+            remaining -= chunk;
+            forcedCap = null;
+            await syncStats();
+          } catch (error) {
+            const limit = parseOutboundLimitShannons(fiberErrorText(error));
+            if (limit !== null && limit >= MIN_WITHDRAW_SHANNONS && limit < chunk) {
+              forcedCap = limit;
+              continue;
+            }
+            throw error;
+          }
+        }
+
+        if (!lastTx || paid === 0n) {
+          throw new Error(
+            'No Fiber outbound liquidity to withdraw. Locked bids/bonds stay in the channel until they unlock, or close the channel after the room ends.',
+          );
+        }
+
         await syncStats();
-        return { txHash: done.txHash };
+        return {
+          txHash: lastTx,
+          paidCkb: Number(paid) / Number(SHANNONS_PER_CKB),
+          leftoverCkb: Number(remaining) / Number(SHANNONS_PER_CKB),
+        };
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Could not withdraw L2 funds to L1';
+        const message = explainFiberPaymentError(error);
         setActionError(message);
-        throw error;
+        throw new Error(message);
       } finally {
         setBusyAction(null);
       }

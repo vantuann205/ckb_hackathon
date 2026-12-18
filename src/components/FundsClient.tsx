@@ -152,13 +152,17 @@ export function FundsClient() {
     try {
       const res = await withdrawExcessToL1(withdrawCkb, apiToken);
       setWithdrawInput('');
+      const leftoverNote =
+        res.leftoverCkb >= 1
+          ? ` ${formatCkb(res.leftoverCkb)} stayed in Fiber (holds, bonds, or channel reserve).`
+          : '';
       toast.success(
         'Withdrawn to Layer 1',
-        `Sent ${formatCkb(withdrawCkb)} to your L1 wallet (${shortenHash(res.txHash, 8, 6)}).`,
+        `Sent ${formatCkb(res.paidCkb)} to your L1 wallet (${shortenHash(res.txHash, 8, 6)}).${leftoverNote}`,
       );
       await loadOverview();
     } catch (err) {
-      toast.error('Withdraw Failed', err instanceof Error ? err.message : 'Could not withdraw L2 funds');
+      toast.error('Withdraw Failed', err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -377,7 +381,7 @@ export function FundsClient() {
                 <div>
                   <h2>Withdraw L2 to Layer 1</h2>
                   <small className="funds-sub-hint">
-                    Max withdrawable: {formatCkb(maxWithdrawableCkb)} (locked funds excluded)
+                    Max withdrawable: {formatCkb(maxWithdrawableCkb)} (holds/bonds excluded; multi-channel splits automatically)
                   </small>
                 </div>
               </div>
@@ -409,7 +413,7 @@ export function FundsClient() {
                 </button>
               </div>
               <p className="funds-empty-note">
-                Sends your chosen excess amount from Fiber L2 directly to your L1 wallet while keeping active bid and bond holds intact. Minimum 100 CKB.
+                Pays Fiber L2 to your L1 wallet. One payment cannot exceed a single channel&apos;s outbound liquidity — BidLock splits across channels. Holds and bonds stay locked. Minimum 100 CKB.
               </p>
               <button
                 type="button"
