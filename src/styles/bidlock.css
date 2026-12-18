@@ -3418,6 +3418,26 @@
    Product Images, Seller Info & Delivery Handoff Escrow
    ========================================================================== */
 
+.wizard-image-dropzone {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--line-strong);
+  background: var(--paper);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.wizard-image-dropzone.is-drag-over {
+  border-color: var(--teal);
+  background: var(--accent-soft);
+}
+
+.wizard-drop-hint {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
 .wizard-image-picker {
   display: flex;
   flex-wrap: wrap;

@@ -125,6 +125,25 @@ export function CreateRoomWizard() {
   const [category, setCategory] = useState<RoomCategory>('Watches & Jewelry');
   const [images, setImages] = useState<string[]>([]);
   const [imageUrlInput, setImageUrlInput] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+
+  const handleSelectedFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+    const slots = 10 - images.length;
+    if (slots <= 0) {
+      toast.warning('Limit Reached', 'Maximum 10 photos per auction room.');
+      return;
+    }
+    const chosen = files.slice(0, slots);
+    try {
+      const compressed = await Promise.all(chosen.map((f) => compressImageToDataUrl(f)));
+      setImages((prev) => [...prev, ...compressed].slice(0, 10));
+      toast.success('Photos Added', `Added ${compressed.length} photo(s) (${Math.min(10, images.length + compressed.length)}/10).`);
+    } catch (err) {
+      toast.error('Image Error', err instanceof Error ? err.message : 'Could not load images');
+    }
+  };
   const [assetId, setAssetId] = useState('Serial #SPB143-8824');
   const [description, setDescription] = useState(
     'Full Box & Papers, authenticated piece ready for insured handoff after CKB L1 settlement.',
@@ -509,72 +528,78 @@ export function CreateRoomWizard() {
                   <div className="wizard-field-block">
                     <div className="wizard-field-label">
                       <span>Product Photos ({images.length}/10)</span>
-                      <small>Upload up to 10 photos or paste HTTPS links</small>
+                      <small>Select or drag &amp; drop up to 10 photos</small>
                     </div>
-                    <div className="wizard-image-picker">
-                      <label className="wizard-upload-btn">
+                    <div
+                      className={`wizard-image-dropzone${dragOver ? ' is-drag-over' : ''}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOver(true);
+                      }}
+                      onDragLeave={() => setDragOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragOver(false);
+                        if (e.dataTransfer.files?.length) {
+                          void handleSelectedFiles(e.dataTransfer.files);
+                        }
+                      }}
+                    >
+                      <div className="wizard-image-picker">
+                        <label className="wizard-upload-btn">
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            multiple
+                            disabled={images.length >= 10}
+                            hidden
+                            onChange={(e) => {
+                              const files = e.target.files ? Array.from(e.target.files) : [];
+                              e.target.value = '';
+                              if (files.length) void handleSelectedFiles(files);
+                            }}
+                          />
+                          {images.length >= 10 ? 'Max 10 Photos' : 'Select Multiple Photos'}
+                        </label>
                         <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          multiple
-                          disabled={images.length >= 10}
-                          hidden
-                          onChange={async (e) => {
-                            const files = Array.from(e.target.files ?? []);
-                            e.target.value = '';
-                            if (!files.length) return;
-                            const slots = 10 - images.length;
-                            if (slots <= 0) {
-                              toast.warning('Limit Reached', 'Maximum 10 photos per auction room.');
-                              return;
-                            }
-                            const chosen = files.slice(0, slots);
-                            try {
-                              const compressed = await Promise.all(chosen.map((f) => compressImageToDataUrl(f)));
-                              setImages((prev) => [...prev, ...compressed].slice(0, 10));
-                              toast.success('Photos Added', `Added ${compressed.length} photo(s) to your room.`);
-                            } catch (err) {
-                              toast.error('Image Error', err instanceof Error ? err.message : 'Could not load images');
+                          type="text"
+                          placeholder="Or paste https://... image URL"
+                          value={imageUrlInput}
+                          onChange={(e) => setImageUrlInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && imageUrlInput.trim()) {
+                              e.preventDefault();
+                              if (images.length >= 10) return;
+                              setImages((prev) => [...prev, imageUrlInput.trim()].slice(0, 10));
+                              setImageUrlInput('');
                             }
                           }}
                         />
-                        {images.length >= 10 ? 'Max 10 Photos' : 'Upload Photos'}
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Or paste https://... image URL & press Add"
-                        value={imageUrlInput}
-                        onChange={(e) => setImageUrlInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && imageUrlInput.trim()) {
-                            e.preventDefault();
-                            if (images.length >= 10) return;
-                            setImages((prev) => [...prev, imageUrlInput.trim()].slice(0, 10));
-                            setImageUrlInput('');
-                          }
-                        }}
-                      />
-                      {imageUrlInput.trim() && images.length < 10 && (
-                        <button
-                          type="button"
-                          className="studio-action-btn is-primary"
-                          onClick={() => {
-                            setImages((prev) => [...prev, imageUrlInput.trim()].slice(0, 10));
-                            setImageUrlInput('');
-                          }}
-                        >
-                          Add URL
-                        </button>
-                      )}
-                      {images.length > 0 && (
-                        <button
-                          type="button"
-                          className="studio-action-btn is-danger"
-                          onClick={() => setImages([])}
-                        >
-                          Clear All
-                        </button>
-                      )}
+                        {imageUrlInput.trim() && images.length < 10 && (
+                          <button
+                            type="button"
+                            className="studio-action-btn is-primary"
+                            onClick={() => {
+                              setImages((prev) => [...prev, imageUrlInput.trim()].slice(0, 10));
+                              setImageUrlInput('');
+                            }}
+                          >
+                            Add URL
+                          </button>
+                        )}
+                        {images.length > 0 && (
+                          <button
+                            type="button"
+                            className="studio-action-btn is-danger"
+                            onClick={() => setImages([])}
+                          >
+                            Clear All
+                          </button>
+                        )}
+                      </div>
+                      <small className="wizard-drop-hint">
+                        Hold Ctrl / Shift to select multiple files at once, or drag &amp; drop up to 10 images here.
+                      </small>
                     </div>
                   </div>
 
