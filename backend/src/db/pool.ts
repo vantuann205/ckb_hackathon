@@ -3,7 +3,12 @@ import pg from 'pg';
 export type Db = pg.Pool | pg.PoolClient;
 
 export function createPool(connectionString: string) {
-  return new pg.Pool({ connectionString, max: 10 });
+  return new pg.Pool({
+    connectionString,
+    max: 4,
+    connectionTimeoutMillis: 8_000,
+    idleTimeoutMillis: 10_000,
+  });
 }
 
 export async function transaction<T>(pool: pg.Pool, fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {

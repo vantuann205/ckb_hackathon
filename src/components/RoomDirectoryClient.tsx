@@ -122,7 +122,8 @@ export function RoomDirectoryClient() {
         })
         .catch((error: Error) => {
           if (!active) return;
-          setApiError(error.message);
+          const timedOut = error.name === 'TimeoutError' || error.name === 'AbortError';
+          setApiError(timedOut ? 'Coordinator timed out. Retrying…' : error.message);
           setLoading(false);
         });
     let lastRev = '';
@@ -139,6 +140,7 @@ export function RoomDirectoryClient() {
         await load();
       }
     };
+    void load();
     void tick();
     const timer = window.setInterval(() => {
       void tick();
@@ -280,7 +282,11 @@ export function RoomDirectoryClient() {
 
       {!loading && !apiError && visibleApiRooms.length === 0 && (
         <div className="empty-rooms-state">
-          <p>No live auction rooms match your current filter. Clear filters or launch a new room.</p>
+          <p>
+            {apiRooms.length === 0
+              ? 'No auction rooms yet. Launch a room to list it here.'
+              : 'No live auction rooms match your current filter. Clear filters or launch a new room.'}
+          </p>
           <div className="hero-actions">
             <button
               type="button"

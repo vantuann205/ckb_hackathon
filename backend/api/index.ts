@@ -19,6 +19,8 @@ function getApp() {
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   const app = await getApp();
   await app.ready();
-  await app.runWorkers();
+  // Do not block GET /api/auctions on the 1s settle worker — hung Neon ticks
+  // kept the directory on "Loading..." instead of an empty list.
+  void app.runWorkers();
   app.server.emit('request', req, res);
 }

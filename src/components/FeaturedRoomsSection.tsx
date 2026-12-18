@@ -49,6 +49,7 @@ export function FeaturedRoomsSection() {
         await load();
       }
     };
+    void load();
     void tick();
     const timer = window.setInterval(() => {
       void tick();
