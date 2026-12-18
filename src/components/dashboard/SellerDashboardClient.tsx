@@ -111,7 +111,11 @@ export function SellerDashboardClient() {
                   <strong>{highestCkb > 0 ? formatCkb(highestCkb) : 'No bids yet'}</strong>
                   <small>Reserve: {formatCkb(reserveCkb)}</small>
                 </td>
-                <td><span className={`room-status-pill status-${room.status.toLowerCase()}`}>{room.status}</span></td>
+                <td>
+                  <span className={`room-status-pill status-${room.status.toLowerCase()}`}>
+                    {room.status === 'SETTLING' && room.highestBidId ? 'ESCROW / SETTLING' : room.status}
+                  </span>
+                </td>
                 <td>
                   <div className="studio-action-group">
                     {canCancel && confirmId !== room.id && (

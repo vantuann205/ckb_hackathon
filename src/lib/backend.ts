@@ -20,10 +20,11 @@ export type ApiAuction = {
   winnerId?: string | null;
   sellerContact?: string | null;
   requireDeliveryConfirm?: boolean;
-  handoffStatus?: 'PENDING_DELIVERY' | 'SHIPPED' | 'CONFIRMED' | 'DISPUTED' | string;
+  handoffStatus?: 'PENDING_DELIVERY' | 'SHIPPED' | 'CONFIRMED' | 'AUTO_RELEASED' | 'DISPUTED' | string;
   shippingNote?: string | null;
   trackingInfo?: string | null;
   bondReleased?: boolean;
+  escrowReleaseAt?: string | null;
 };
 
 export type ApiBid = {

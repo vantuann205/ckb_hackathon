@@ -196,11 +196,34 @@ async function processJob(pool: pg.Pool, events: RoomEvents,
         await client.query("UPDATE hold_invoices SET status = 'SETTLED', settled_at = now() WHERE id = $1", [invoice.id]);
       }
       await client.query("UPDATE bids SET status = 'SETTLED_WINNER', resolved_at = now() WHERE id = $1", [invoice.bid_id]);
-      await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, dedupe_key)
-        VALUES ($1, 'ANCHOR_L1', $2) ON CONFLICT (dedupe_key) DO NOTHING`,
-        [auctionId, `anchor-l1:${auctionId}`]);
+      const handoff = await client.query<Row>(
+        'SELECT require_delivery_confirm, handoff_status FROM auction_handoffs WHERE auction_id = $1',
+        [auctionId],
+      ).catch(() => ({ rowCount: 0, rows: [] as Row[] }));
+      const holdForDelivery = Boolean(handoff.rows[0]?.require_delivery_confirm)
+        && !['CONFIRMED', 'AUTO_RELEASED'].includes(String(handoff.rows[0]?.handoff_status ?? ''));
       const amount = BigInt(String(auction.highest_amount_shannons));
       const fee = amount * BigInt(String(auction.fee_bps)) / 10000n;
+      if (holdForDelivery) {
+        const releaseAt = new Date(Date.now() + 7 * 24 * 60 * 60_000);
+        await client.query(`
+          INSERT INTO auction_handoffs (auction_id, require_delivery_confirm, escrow_release_at)
+          VALUES ($1, true, $2)
+          ON CONFLICT (auction_id) DO UPDATE SET
+            escrow_release_at = COALESCE(auction_handoffs.escrow_release_at, EXCLUDED.escrow_release_at),
+            updated_at = now()
+        `, [auctionId, releaseAt]);
+        await client.query(`INSERT INTO auction_events (auction_id, event_type, payload)
+          VALUES ($1, 'ESCROW_LOCKED_L1', $2)`, [auctionId, JSON.stringify({
+            escrowReleaseAt: releaseAt.toISOString(),
+            feeShannons: fee.toString(),
+            sellerPayoutShannons: (amount - fee).toString(),
+          })]);
+      } else {
+        await client.query(`INSERT INTO settlement_jobs (auction_id, job_type, dedupe_key)
+          VALUES ($1, 'ANCHOR_L1', $2) ON CONFLICT (dedupe_key) DO NOTHING`,
+          [auctionId, `anchor-l1:${auctionId}`]);
+      }
       eventType = 'WINNER_INVOICE_SETTLED';
       payload = { bidId: String(invoice.bid_id), feeShannons: fee.toString(),
         sellerPayoutShannons: (amount - fee).toString() };
@@ -276,6 +299,58 @@ async function runJobs(pool: pg.Pool, events: RoomEvents,
   }
 }
 
+async function autoReleaseExpiredEscrows(pool: pg.Pool, events: RoomEvents) {
+  const candidates = await pool.query<Row>(`
+    SELECT a.id
+    FROM auctions a
+    JOIN auction_handoffs h ON h.auction_id = a.id
+    WHERE a.status = 'SETTLING'
+      AND a.highest_bid_id IS NOT NULL
+      AND a.settlement_tx_hash IS NULL
+      AND h.require_delivery_confirm = true
+      AND h.handoff_status NOT IN ('CONFIRMED', 'AUTO_RELEASED', 'DISPUTED')
+      AND h.escrow_release_at IS NOT NULL
+      AND h.escrow_release_at <= now()
+    LIMIT 20
+  `).catch(() => ({ rows: [] as Row[] }));
+  for (const candidate of candidates.rows) {
+    const auctionId = String(candidate.id);
+    const released = await transaction(pool, async (client) => {
+      const found = await client.query<Row>('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [auctionId]);
+      const auction = found.rows[0];
+      if (!auction || auction.status !== 'SETTLING' || auction.settlement_tx_hash) return false;
+      const hRes = await client.query<Row>('SELECT * FROM auction_handoffs WHERE auction_id = $1 FOR UPDATE', [auctionId]);
+      const h = hRes.rows[0];
+      if (!h || !h.require_delivery_confirm || ['CONFIRMED', 'AUTO_RELEASED', 'DISPUTED'].includes(String(h.handoff_status))) {
+        return false;
+      }
+      await client.query(
+        `UPDATE auction_handoffs SET handoff_status = 'AUTO_RELEASED', bond_released = true, updated_at = now() WHERE auction_id = $1`,
+        [auctionId],
+      );
+      const bond = await client.query<Row>('SELECT id, status FROM hold_invoices WHERE seller_bond_auction_id = $1', [auctionId]);
+      if (bond.rowCount && bond.rows[0].status === 'ACCEPTED') {
+        await client.query(
+          `INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
+           VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
+          [auctionId, bond.rows[0].id, `cancel-bond:${auctionId}`],
+        );
+      }
+      await client.query(
+        `INSERT INTO settlement_jobs (auction_id, job_type, dedupe_key)
+         VALUES ($1, 'ANCHOR_L1', $2) ON CONFLICT (dedupe_key) DO NOTHING`,
+        [auctionId, `anchor-l1:${auctionId}`],
+      );
+      await client.query(
+        `INSERT INTO auction_events (auction_id, event_type) VALUES ($1, 'ESCROW_AUTO_RELEASED')`,
+        [auctionId],
+      );
+      return true;
+    });
+    if (released) events.publish(auctionId, 'ESCROW_AUTO_RELEASED');
+  }
+}
+
 export function startWorkers(pool: pg.Pool, events: RoomEvents,
   holdAdapter: IHoldInvoiceAdapter, settlementAdapter: ISettlementAdapter) {
   let running: Promise<void> | null = null;
@@ -286,6 +361,7 @@ export function startWorkers(pool: pg.Pool, events: RoomEvents,
         await expireOpenInvoices(pool, events);
         await disputeExpiredHolds(pool, events);
         await closeExpiredAuctions(pool, events);
+        await autoReleaseExpiredEscrows(pool, events);
         await runJobs(pool, events, holdAdapter, settlementAdapter);
         await publishCountdowns(pool, events);
       } catch (error) {

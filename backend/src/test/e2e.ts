@@ -176,7 +176,39 @@ async function main() {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     assert.equal((await call('GET', `/api/invoices/${late.invoice.paymentHash}/status`, seller.token)).status, 'CANCELLED');
-    console.log('E2E passed: wallet auth, webhook HMAC, lifecycle, disputes and late acceptance cancellation.');
+
+    const escrowed = await call('POST', '/api/auctions', seller.token, {
+      title: 'Hybrid L1 Escrow Test', reserveAmountShannons: '10000000000',
+      minIncrementShannons: '1000000000', durationSeconds: 60, requireDeliveryConfirm: true,
+      sellerTelegram: '@seller_escrow', sellerDiscord: 'seller_escrow', sellerEmail: 'escrow@test.local',
+    });
+    await call('POST', `/api/dev/invoices/${escrowed.invoice.paymentHash}/accept`, seller.token);
+    const escBid = await call('POST', `/api/auctions/${escrowed.auction.id}/bids`, bidderA.token,
+      { amountShannons: '11000000000', idempotencyKey: 'escrow-bid-1' });
+    await call('POST', `/api/dev/invoices/${escBid.invoice.paymentHash}/accept`, bidderA.token);
+    await pool.query("UPDATE auctions SET start_at = now() - interval '61 seconds', end_at = now() - interval '1 second' WHERE id = $1", [escrowed.auction.id]);
+    const escrowWait = Date.now() + 8000;
+    while (Date.now() < escrowWait) {
+      const st = await call('GET', `/api/auctions/${escrowed.auction.id}`);
+      if (st.auction.escrowReleaseAt) break;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const heldRoom = await call('GET', `/api/auctions/${escrowed.auction.id}`);
+    assert.equal(heldRoom.auction.status, 'SETTLING');
+    assert.equal(heldRoom.auction.settlementTxHash, null);
+    assert.equal(heldRoom.auction.bondReleased, false);
+    assert.ok(heldRoom.auction.escrowReleaseAt);
+    assert.equal(heldRoom.bids.find((bid: { id: string }) => bid.id === escBid.bid.id).status, 'SETTLED_WINNER');
+    await call('POST', `/api/auctions/${escrowed.auction.id}/handoff`, seller.token,
+      { action: 'MARK_SHIPPED', trackingInfo: 'DHL-998877' });
+    await call('POST', `/api/auctions/${escrowed.auction.id}/handoff`, bidderA.token,
+      { action: 'CONFIRM_RECEIVED' });
+    const releasedRoom = await call('GET', `/api/auctions/${escrowed.auction.id}`);
+    assert.equal(releasedRoom.auction.status, 'SETTLED');
+    assert.equal(releasedRoom.auction.bondReleased, true);
+    assert.match(releasedRoom.auction.settlementTxHash, /^mock_/);
+
+    console.log('E2E passed: wallet auth, webhook HMAC, lifecycle, hybrid L1 escrow, disputes and late acceptance.');
   } finally {
     await app.close();
     await socket.stop();

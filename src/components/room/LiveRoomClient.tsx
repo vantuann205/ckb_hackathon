@@ -572,11 +572,13 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
             <span>
               {room.status === 'SETTLED'
                 ? 'SETTLED ON CKB L1'
-                : room.status === 'ACTIVE' && secondsLeft === 0
-                  ? 'CLOSING...'
-                  : room.status === 'ACTIVE'
-                    ? formatCountdown(secondsLeft)
-                    : room.status}
+                : room.status === 'SETTLING' && room.requireDeliveryConfirm && room.highestBidId
+                  ? 'L1 ESCROW HOLDING'
+                  : room.status === 'ACTIVE' && secondsLeft === 0
+                    ? 'CLOSING...'
+                    : room.status === 'ACTIVE'
+                      ? formatCountdown(secondsLeft)
+                      : room.status}
             </span>
           </div>
         </div>
@@ -769,12 +771,16 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                     ? 'Auction Completed & Anchored on CKB L1'
                     : room.status === 'CANCELLED'
                       ? 'Auction Closed Without Bids'
-                      : 'Settlement In Progress'}
+                      : room.status === 'SETTLING' && room.requireDeliveryConfirm && room.highestBidId
+                        ? 'Funds Held in CKB L1 Escrow (7-Day Protection)'
+                        : 'Settlement In Progress'}
                 </strong>
                 <p>
                   {room.status === 'SETTLED'
                     ? `The winning Fiber Hold Invoice was settled, outbid holds were cancelled, and the settlement memo is anchored on ${networkLabel}.`
-                    : 'Bidding window has ended. The coordinator worker is finalizing invoices and CKB L1 proof.'}
+                    : room.status === 'SETTLING' && room.requireDeliveryConfirm && room.highestBidId
+                      ? `Winning bid is secured in CKB L1 Escrow and Seller Bond remains locked. Payout releases immediately when the buyer confirms delivery${room.escrowReleaseAt ? ` (or auto-releases on ${new Date(room.escrowReleaseAt).toLocaleString()})` : ''}.`
+                      : 'Bidding window has ended. The coordinator worker is finalizing invoices and CKB L1 proof.'}
                 </p>
                 {explorerUrl && (
                   <div className="settled-explorer-row">
@@ -787,13 +793,13 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
               </div>
             )}
 
-            {(room.status === 'SETTLED' || room.status === 'DISPUTED') && room.highestBidId && (
+            {(room.status === 'SETTLING' || room.status === 'SETTLED' || room.status === 'DISPUTED') && room.highestBidId && (
               <div className="handoff-escrow-box">
                 <div className="handoff-head">
                   <strong>Physical Handoff &amp; Delivery Confirmation</strong>
                   <span
                     className={`room-status-pill ${
-                      room.handoffStatus === 'CONFIRMED'
+                      room.handoffStatus === 'CONFIRMED' || room.handoffStatus === 'AUTO_RELEASED'
                         ? 'status-live'
                         : room.handoffStatus === 'DISPUTED'
                           ? 'status-disputed'
@@ -833,7 +839,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   )}
                 </div>
 
-                {isWinner && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'DISPUTED' && (
+                {isWinner && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'AUTO_RELEASED' && room.handoffStatus !== 'DISPUTED' && (
                   <div className="handoff-controls">
                     <div className="handoff-input-row">
                       <input
@@ -858,7 +864,11 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                         disabled={handoffBusy}
                         onClick={() => void handleHandoff('CONFIRM_RECEIVED')}
                       >
-                        {handoffBusy ? 'Updating...' : 'Confirm Received & Release Bond'}
+                        {handoffBusy
+                          ? 'Releasing...'
+                          : room.requireDeliveryConfirm && room.status === 'SETTLING'
+                            ? 'Confirm Received & Release L1 Payout'
+                            : 'Confirm Received & Release Bond'}
                       </button>
                       <button
                         type="button"
@@ -872,7 +882,7 @@ export function LiveRoomClient({ auctionId }: { auctionId: string }) {
                   </div>
                 )}
 
-                {isSeller && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'DISPUTED' && (
+                {isSeller && room.handoffStatus !== 'CONFIRMED' && room.handoffStatus !== 'AUTO_RELEASED' && room.handoffStatus !== 'DISPUTED' && (
                   <div className="handoff-controls">
                     <div className="handoff-input-row">
                       <input

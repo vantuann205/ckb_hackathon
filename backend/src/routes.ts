@@ -154,8 +154,10 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           shipping_note TEXT,
           tracking_info TEXT,
           bond_released BOOLEAN NOT NULL DEFAULT false,
+          escrow_release_at TIMESTAMPTZ,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
+        ALTER TABLE auction_handoffs ADD COLUMN IF NOT EXISTS escrow_release_at TIMESTAMPTZ;
       `).then(() => undefined);
     }
     return handoffTablePromise;
@@ -390,7 +392,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
     const auction = await pool.query<Row>(
       `SELECT a.*, u.wallet_address AS seller_wallet_address,
               h.seller_contact, h.require_delivery_confirm, h.handoff_status,
-              h.shipping_note, h.tracking_info, h.bond_released
+              h.shipping_note, h.tracking_info, h.bond_released, h.escrow_release_at
        FROM auctions a
        JOIN users u ON u.id = a.seller_id
        LEFT JOIN auction_handoffs h ON h.auction_id = a.id
@@ -422,6 +424,7 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
         shippingNote: row.shipping_note ? String(row.shipping_note) : null,
         trackingInfo: row.tracking_info ? String(row.tracking_info) : null,
         bondReleased: Boolean(row.bond_released),
+        escrowReleaseAt: row.escrow_release_at ? String(row.escrow_release_at) : null,
       },
       bids: bids.rows.map(bidJson),
       topBids: topBids.rows.map(bidJson),
@@ -559,6 +562,16 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
 
       if (body.action === 'CONFIRM_RECEIVED') {
         if (!isWinner) throw new ApiError(403, 'Only the winning bidder can confirm delivery');
+        if (String(auction.status) === 'DISPUTED') {
+          throw new ApiError(409, 'Cannot confirm delivery on a disputed auction');
+        }
+        const existingHandoff = await client.query<Row>(
+          'SELECT handoff_status FROM auction_handoffs WHERE auction_id = $1',
+          [id],
+        );
+        if (existingHandoff.rows[0]?.handoff_status === 'DISPUTED') {
+          throw new ApiError(409, 'Cannot confirm delivery on a disputed auction');
+        }
         await client.query(
           `UPDATE auction_handoffs SET handoff_status = 'CONFIRMED', bond_released = true, updated_at = now() WHERE auction_id = $1`,
           [id],
@@ -569,6 +582,13 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
             `INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id, dedupe_key)
              VALUES ($1, 'CANCEL_BOND', $2, $3) ON CONFLICT (dedupe_key) DO NOTHING`,
             [id, bond.rows[0].id, `cancel-bond:${id}`],
+          );
+        }
+        if (auction.highest_bid_id && !auction.settlement_tx_hash) {
+          await client.query(
+            `INSERT INTO settlement_jobs (auction_id, job_type, dedupe_key)
+             VALUES ($1, 'ANCHOR_L1', $2) ON CONFLICT (dedupe_key) DO NOTHING`,
+            [id, `anchor-l1:${id}`],
           );
         }
         await client.query(
