@@ -1412,6 +1412,7 @@
 }
 
 .wizard-fields input[type='text'],
+.wizard-fields input[type='email'],
 .wizard-fields input[type='number'],
 .wizard-fields input[inputmode='numeric'],
 .wizard-fields select,
@@ -1434,6 +1435,7 @@
 }
 
 .wizard-fields input[type='text']:focus,
+.wizard-fields input[type='email']:focus,
 .wizard-fields input[type='number']:focus,
 .wizard-fields input[inputmode='numeric']:focus,
 .wizard-fields select:focus,
@@ -1441,6 +1443,24 @@
   outline: none;
   border-color: var(--teal);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.required-star {
+  color: #e04f5f;
+  margin-left: 3px;
+  font-weight: 700;
+}
+
+.wizard-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .wizard-contact-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .wizard-category-groups {

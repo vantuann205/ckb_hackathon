@@ -73,6 +73,7 @@ async function main() {
     const created = await call('POST', '/api/auctions', seller.token, {
       title: 'Integration test', reserveAmountShannons: '10000000000',
       minIncrementShannons: '1000000000', durationSeconds: 60,
+      sellerTelegram: '@seller_test', sellerDiscord: 'seller_test', sellerEmail: 'seller@test.local',
     });
     const auctionId = created.auction.id;
     assert.equal(created.auction.status, 'AWAITING_BOND');
@@ -131,6 +132,7 @@ async function main() {
     const expiring = await call('POST', '/api/auctions', seller.token, {
       title: 'Expired hold test', reserveAmountShannons: '10000000000',
       minIncrementShannons: '1000000000', durationSeconds: 60,
+      sellerTelegram: '@seller_test', sellerDiscord: 'seller_test', sellerEmail: 'seller@test.local',
     });
     await call('POST', `/api/dev/invoices/${expiring.invoice.paymentHash}/accept`, seller.token);
     await pool.query(`UPDATE hold_invoices SET payment_deadline_at = now() - interval '2 seconds',
@@ -138,6 +140,7 @@ async function main() {
     const failed = await call('POST', '/api/auctions', seller.token, {
       title: 'Failed job test', reserveAmountShannons: '10000000000',
       minIncrementShannons: '1000000000', durationSeconds: 60,
+      sellerTelegram: '@seller_test', sellerDiscord: 'seller_test', sellerEmail: 'seller@test.local',
     });
     await pool.query(`INSERT INTO settlement_jobs (auction_id, job_type, target_invoice_id,
       dedupe_key, attempts) VALUES ($1, 'SETTLE_WINNER', $2, $3, 5)`,
@@ -156,6 +159,7 @@ async function main() {
     const late = await call('POST', '/api/auctions', seller.token, {
       title: 'Late callback test', reserveAmountShannons: '10000000000',
       minIncrementShannons: '1000000000', durationSeconds: 60,
+      sellerTelegram: '@seller_test', sellerDiscord: 'seller_test', sellerEmail: 'seller@test.local',
     });
     await pool.query("UPDATE hold_invoices SET status = 'EXPIRED' WHERE payment_hash = $1", [late.invoice.paymentHash]);
     await pool.query("UPDATE auctions SET status = 'CANCELLED' WHERE id = $1", [late.auction.id]);

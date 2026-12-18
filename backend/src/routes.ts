@@ -446,7 +446,10 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
       images: z.array(imageSchema).max(10).optional(),
       assetReference: z.string().max(300).optional(),
       category: z.string().max(100).optional(), communityHost: z.string().max(200).optional(),
-      sellerContact: z.string().trim().max(200).optional(),
+      sellerTelegram: z.string().trim().min(2, 'Telegram handle is required').max(100),
+      sellerDiscord: z.string().trim().min(2, 'Discord username is required').max(100),
+      sellerEmail: z.string().trim().email('Valid email is required').max(120),
+      sellerContact: z.string().trim().max(350).optional(),
       requireDeliveryConfirm: z.boolean().default(false),
       featuredPinned: z.boolean().default(false), reserveAmountShannons: amountSchema,
       minIncrementShannons: amountSchema, durationSeconds: z.number().int().min(60).max(86400) }).parse(request.body);
@@ -479,13 +482,16 @@ export function registerRoutes(app: FastifyInstance, pool: pg.Pool, events: Room
           body.category ?? null, body.communityHost ?? null, body.featuredPinned,
           reserve.toString(), increment.toString(), bond.toString(), now, end]);
       const auction = created.rows[0];
+      const formattedContact =
+        body.sellerContact?.trim() ||
+        `Telegram: ${body.sellerTelegram} · Discord: ${body.sellerDiscord} · Email: ${body.sellerEmail}`;
       await client.query(
         `INSERT INTO auction_handoffs (auction_id, seller_contact, require_delivery_confirm)
          VALUES ($1, $2, $3)
          ON CONFLICT (auction_id) DO UPDATE SET
            seller_contact = EXCLUDED.seller_contact,
            require_delivery_confirm = EXCLUDED.require_delivery_confirm`,
-        [auction.id, body.sellerContact || null, body.requireDeliveryConfirm],
+        [auction.id, formattedContact, body.requireDeliveryConfirm],
       );
       const invoice = await insertInvoice(client, { auctionId: String(auction.id) }, bond,
         new Date(now.getTime() + 5 * 60_000), bondHoldExpiry, holdAdapter);

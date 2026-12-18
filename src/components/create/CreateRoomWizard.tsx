@@ -34,7 +34,9 @@ type CreateRoomDraft = {
   images: string[];
   assetId: string;
   description: string;
-  sellerContact: string;
+  sellerTelegram: string;
+  sellerDiscord: string;
+  sellerEmail: string;
   requireDeliveryConfirm: boolean;
   reserveInput: string;
   minIncrementInput: string;
@@ -149,7 +151,9 @@ export function CreateRoomWizard() {
   const [description, setDescription] = useState(
     'Full Box & Papers, authenticated piece ready for insured handoff after CKB L1 settlement.',
   );
-  const [sellerContact, setSellerContact] = useState('');
+  const [sellerTelegram, setSellerTelegram] = useState('');
+  const [sellerDiscord, setSellerDiscord] = useState('');
+  const [sellerEmail, setSellerEmail] = useState('');
   const [requireDeliveryConfirm, setRequireDeliveryConfirm] = useState(true);
   const [reserveInput, setReserveInput] = useState('1000');
   const [minIncrementInput, setMinIncrementInput] = useState('100');
@@ -177,7 +181,9 @@ export function CreateRoomWizard() {
       }
       if (typeof saved.assetId === 'string') setAssetId(saved.assetId);
       if (typeof saved.description === 'string') setDescription(saved.description);
-      if (typeof saved.sellerContact === 'string') setSellerContact(saved.sellerContact);
+      if (typeof saved.sellerTelegram === 'string') setSellerTelegram(saved.sellerTelegram);
+      if (typeof saved.sellerDiscord === 'string') setSellerDiscord(saved.sellerDiscord);
+      if (typeof saved.sellerEmail === 'string') setSellerEmail(saved.sellerEmail);
       if (typeof saved.requireDeliveryConfirm === 'boolean') setRequireDeliveryConfirm(saved.requireDeliveryConfirm);
       if (typeof saved.reserveInput === 'string') setReserveInput(saved.reserveInput);
       if (typeof saved.minIncrementInput === 'string') setMinIncrementInput(saved.minIncrementInput);
@@ -210,7 +216,9 @@ export function CreateRoomWizard() {
       images,
       assetId,
       description,
-      sellerContact,
+      sellerTelegram,
+      sellerDiscord,
+      sellerEmail,
       requireDeliveryConfirm,
       reserveInput,
       minIncrementInput,
@@ -231,7 +239,9 @@ export function CreateRoomWizard() {
     images,
     assetId,
     description,
-    sellerContact,
+    sellerTelegram,
+    sellerDiscord,
+    sellerEmail,
     requireDeliveryConfirm,
     reserveInput,
     minIncrementInput,
@@ -281,8 +291,41 @@ export function CreateRoomWizard() {
     setBondDepositInput(String(Math.max(450, Math.ceil((sellerBondCkb + 150) / 50) * 50)));
   }, [sellerBondCkb]);
 
+  const validateStep1 = (): boolean => {
+    if (title.trim().length < 3) {
+      const msg = 'Please enter an auction title (at least 3 characters).';
+      setError(msg);
+      toast.warning('Title Required', msg);
+      return false;
+    }
+    if (sellerTelegram.trim().length < 2) {
+      const msg = 'Please enter your Telegram handle so the winner can contact you.';
+      setError(msg);
+      toast.warning('Telegram Required', msg);
+      return false;
+    }
+    if (sellerDiscord.trim().length < 2) {
+      const msg = 'Please enter your Discord username so the winner can contact you.';
+      setError(msg);
+      toast.warning('Discord Required', msg);
+      return false;
+    }
+    const emailTrimmed = sellerEmail.trim();
+    if (!emailTrimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+      const msg = 'Please enter a valid Email address for handoff & dispute contact.';
+      setError(msg);
+      toast.warning('Valid Email Required', msg);
+      return false;
+    }
+    return true;
+  };
+
   const handleCreateRoom = async () => {
     if (!connectedAddress) { openWalletModal(); return; }
+    if (!validateStep1()) {
+      setStep(1);
+      return;
+    }
     if (!apiToken) {
       const msg = authError ?? 'Wallet login is still connecting to the backend.';
       setError(msg);
@@ -309,7 +352,10 @@ export function CreateRoomWizard() {
         body: { title: title.trim(), description: cleanDesc,
           ...(images.length ? { images, imageUrl: images[0] } : {}),
           category, assetReference: assetId.trim() || null, communityHost, featuredPinned: featuredBoost,
-          sellerContact: sellerContact.trim() || undefined,
+          sellerTelegram: sellerTelegram.trim(),
+          sellerDiscord: sellerDiscord.trim(),
+          sellerEmail: sellerEmail.trim(),
+          sellerContact: `Telegram: ${sellerTelegram.trim()} · Discord: ${sellerDiscord.trim()} · Email: ${sellerEmail.trim()}`,
           requireDeliveryConfirm,
           reserveAmountShannons: ckbToShannons(reserveCkb),
           minIncrementShannons: ckbToShannons(minIncrementCkb),
@@ -420,7 +466,11 @@ export function CreateRoomWizard() {
                 key={item.id}
                 type="button"
                 className={`wizard-step-tab${step === item.id ? ' is-active' : step > item.id ? ' is-done' : ''}`}
-                onClick={() => setStep(item.id)}
+                onClick={() => {
+                  if (item.id > 1 && !validateStep1()) return;
+                  setError(null);
+                  setStep(item.id);
+                }}
               >
                 {item.label}
               </button>
@@ -600,15 +650,43 @@ export function CreateRoomWizard() {
                     </div>
                   </div>
 
-                  <label>
-                    <span>Seller Contact for Handoff (Telegram / Discord / Email)</span>
-                    <input
-                      type="text"
-                      placeholder="e.g. @tuan_collector (Telegram) or tuan#1024 (Discord)"
-                      value={sellerContact}
-                      onChange={(e) => setSellerContact(e.target.value)}
-                    />
-                  </label>
+                  <div className="wizard-field-block">
+                    <div className="wizard-field-label">
+                      <span>Seller Contact for Handoff <span className="required-star" aria-hidden="true">*</span></span>
+                    </div>
+                    <div className="wizard-contact-grid">
+                      <label>
+                        <span>Telegram <span className="required-star" aria-hidden="true">*</span></span>
+                        <input
+                          type="text"
+                          required
+                          placeholder="@tuan_collector"
+                          value={sellerTelegram}
+                          onChange={(e) => setSellerTelegram(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span>Discord <span className="required-star" aria-hidden="true">*</span></span>
+                        <input
+                          type="text"
+                          required
+                          placeholder="tuan_collector"
+                          value={sellerDiscord}
+                          onChange={(e) => setSellerDiscord(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span>Email <span className="required-star" aria-hidden="true">*</span></span>
+                        <input
+                          type="email"
+                          required
+                          placeholder="seller@example.com"
+                          value={sellerEmail}
+                          onChange={(e) => setSellerEmail(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  </div>
 
                   <label className="wizard-checkbox-row">
                     <input
@@ -941,12 +1019,7 @@ export function CreateRoomWizard() {
                     type="button"
                     className="button button-primary"
                     onClick={() => {
-                      if (step === 1 && title.trim().length < 3) {
-                        const msg = 'Please enter an auction title (at least 3 characters).';
-                        setError(msg);
-                        toast.warning('Title Required', msg);
-                        return;
-                      }
+                      if (step === 1 && !validateStep1()) return;
                       setError(null);
                       setStep((s) => s + 1);
                     }}
